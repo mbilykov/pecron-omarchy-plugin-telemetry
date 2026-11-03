@@ -127,7 +127,16 @@ Each run prints one JSON object and exits non-zero on failure.
 
 The plugin folder can be a symlink to a working copy in
 `~/.config/omarchy/plugins`, but the shell keeps the loaded QML cached, so run `omarchy restart shell` after changing
-`Panel.qml` or `Model.js`. `pecron-bridge` is picked up on its next run.
+any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
+
+| File | Holds |
+|------|-------|
+| `Panel.qml` | The bar buttons, the panel window and switching between its pages |
+| `Station.qml` | The latest reading, polling the bridge, and the AC/DC switches |
+| `Preferences.qml` | The widget's settings, read from and saved to `shell.json` |
+| `Model.js` | Formatting and computed values, with no QML |
+| `pages/` | The readings page (layout A2) and the settings page |
+| `components/` | Building blocks shared by the pages, and `Theme.qml` with their colors and sizes |
 
 ## Vendored code
 
