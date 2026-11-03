@@ -75,8 +75,11 @@ them, change the setting in the Pecron app and read the value back.
 
 | Value | From | Description |
 |-------|------|-------------|
-| Rated capacity | model table: 3072 Wh | Not reported by the station. `BATTERY_CAPACITY_WH` in `vendor/pecron_monitor/constants.py`. |
-| Rated output | model table: 3000 W | Not reported by the station, and not in the vendored code yet. |
+| Rated capacity | model table: 3072 Wh (51.2 V, 60 Ah) | Not reported by the station. `BATTERY_CAPACITY_WH` in `vendor/pecron_monitor/constants.py`. |
+| Rated output | spec sheet: 3600 W | Continuous inverter output. Not reported by the station. `MODEL_SPECS` in `pecron-bridge`, as are the next three. |
+| Peak output | spec sheet: 4500 W | Surge the inverter holds for 5 s. |
+| AC input limit | spec sheet: 2200 W | Maximum charging power from the AC inlet (220–240 V, 10 A). |
+| PV input limit | spec sheet: 1600 W | Maximum input on the XT60 port (25–120 V DC, 25 A). |
 | Energy stored | charge × capacity | Wh left (sample: about 2550 Wh). |
 | Energy to full | (100 − charge) × capacity | Wh missing until full. |
 | Battery power | pack V × pack A | W into or out of the pack (sample: about −39 W). The most reliable sign of charging or discharging. |

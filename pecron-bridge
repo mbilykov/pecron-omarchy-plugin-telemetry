@@ -41,6 +41,13 @@ READ_ATTEMPTS = 3
 WRITE_ATTEMPTS = 8
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+# Ratings from the spec sheet, per model, in watts. The station reports none of
+# them. rated_w is the inverter's continuous output, peak_w its 5 s surge, and
+# the input limits are for the AC inlet and the XT60 solar port.
+MODEL_SPECS = {
+    "F3000LFP": {"rated_w": 3600, "peak_w": 4500, "ac_in_max_w": 2200, "pv_in_max_w": 1600},
+}
+SPEC_FIELDS = ("rated_w", "peak_w", "ac_in_max_w", "pv_in_max_w")
 # The output sensor reads small loads as 0 W, so charge direction comes from the
 # pack current. Below this many amps either way the pack counts as idle.
 IDLE_CURRENT_A = 0.2
@@ -99,8 +106,17 @@ def charge_state(current, input_w, output_w):
     return "idle"
 
 
-def snapshot(kv, extract_soc, extract_power):
-    """Turn a raw telemetry dict into the flat shape the widget renders."""
+def model_key(name):
+    return "".join(str(name or "").split()).upper()
+
+
+def snapshot(kv, extract_soc, extract_power, model=None):
+    """Turn a raw telemetry dict into the flat shape the widget renders.
+
+    model is a dict with the station's capacity_wh and the SPEC_FIELDS
+    ratings, any of which may be None.
+    """
+    model = model or {}
     soc = extract_soc(kv)
     voltage = number(nested(kv, "host_packet_data_jdb", "host_packet_voltage"))
     current = number(nested(kv, "host_packet_data_jdb", "host_packet_current"))
@@ -126,6 +142,8 @@ def snapshot(kv, extract_soc, extract_power):
         "current": rounded(current, 1),
         # Positive into the pack, negative out of it.
         "battery_w": rounded(voltage * current) if voltage is not None and current is not None else None,
+        "capacity_wh": model.get("capacity_wh"),
+        **{field: model.get(field) for field in SPEC_FIELDS},
         "temperature": rounded(nested(kv, "host_packet_data_jdb", "host_packet_temp")),
         "input_w": input_w,
         "output_w": output_w,
@@ -192,6 +210,7 @@ class Station:
         sys.path.insert(0, VENDOR_DIR)
         try:
             from local_transport import LocalTransport
+            from constants import BATTERY_CAPACITY_WH
             from monitor_data import extract_power, extract_soc
         except ImportError as error:
             raise missing_module(error) from error
@@ -203,6 +222,11 @@ class Station:
 
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
+        key = model_key(device.get("name"))
+        self.model = {
+            "capacity_wh": rounded(BATTERY_CAPACITY_WH.get(key)),
+            **MODEL_SPECS.get(key, {}),
+        }
         self.extract_power = extract_power
         self.extract_soc = extract_soc
         self.transport = LocalTransport(
@@ -226,7 +250,7 @@ class Station:
             finally:
                 self.transport.disconnect()
             if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
-                return snapshot(kv, self.extract_soc, self.extract_power)
+                return snapshot(kv, self.extract_soc, self.extract_power, self.model)
         return None
 
     def write(self, code, on):
