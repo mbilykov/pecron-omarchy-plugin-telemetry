@@ -108,18 +108,31 @@ Panel {
     }
   }
 
-  // Settings page. A mock for now: choices live only until the shell restarts,
-  // and only the status bar and power units take effect.
+  // Settings page. Choices are saved in this widget's shell.json entry. The
+  // layout is only recorded for now, as A2 is the one layout there is.
   property bool settingsOpen: false
-  property string layoutChoice: "a2"
-  property string powerUnit: "W"
-  property var barChoice: ({ soc: true, time: true })
+  readonly property string layoutChoice: Model.layoutSetting(setting("layout", Model.DEFAULT_LAYOUT))
+  readonly property string powerUnit: Model.unitSetting(setting("powerUnit", "W"))
+  readonly property var barChoice: Model.barChoice(setting("barItems", Model.DEFAULT_BAR_ITEMS))
+
+  // Applied locally first so the panel redraws on the click itself; the
+  // shell.json write comes back through the bar as the same value. Without a
+  // layout entry to write to, the choice lasts for the session only.
+  function persistSettings(values) {
+    var entry = { id: root.moduleName }
+    for (var existing in root.settings) if (existing !== "id") entry[existing] = root.settings[existing]
+    for (var key in values) entry[key] = values[key]
+
+    root.settings = entry
+    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+      root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
 
   function toggleBarItem(id) {
     var next = {}
     for (var key in root.barChoice) next[key] = root.barChoice[key]
     next[id] = !next[id]
-    root.barChoice = next
+    root.persistSettings({ barItems: Model.barItemList(next) })
   }
 
   readonly property bool showText: root.online && !(root.bar && root.bar.vertical)
@@ -575,7 +588,7 @@ Panel {
                 name: modelData.name
                 hint: modelData.hint
                 selected: root.layoutChoice === modelData.id
-                onPicked: root.layoutChoice = modelData.id
+                onPicked: root.persistSettings({ layout: modelData.id })
               }
             }
           }
@@ -613,7 +626,7 @@ Panel {
                   name: modelData
                   centered: true
                   selected: root.powerUnit === modelData
-                  onPicked: root.powerUnit = modelData
+                  onPicked: root.persistSettings({ powerUnit: modelData })
                 }
               }
             }

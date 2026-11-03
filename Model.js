@@ -149,6 +149,37 @@ var BAR_ITEMS = [
   { id: "runtime", label: "Runtime at current load", hint: "even while on grid" }
 ]
 
+var DEFAULT_LAYOUT = "a2"
+var DEFAULT_BAR_ITEMS = ["soc", "time"]
+
+function layoutSetting(value) {
+  for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].id === value) return value
+  return DEFAULT_LAYOUT
+}
+
+function unitSetting(value) {
+  return value === "kW" ? "kW" : "W"
+}
+
+// shell.json keeps the bar items as a list of ids; the panel works with a map.
+// A value that isn't a list falls back to the default, but an empty list is a
+// real choice: the bar shows only the icon. A list read back from shell.json
+// arrives as a Qt sequence, which Array.isArray rejects, so any array-like
+// value counts.
+function barChoice(value) {
+  var listLike = value !== null && typeof value === "object" && typeof value.length === "number"
+  var ids = listLike ? value : DEFAULT_BAR_ITEMS
+  var chosen = {}
+  for (var i = 0; i < ids.length; i++) chosen[ids[i]] = true
+  return chosen
+}
+
+function barItemList(chosen) {
+  return BAR_ITEMS
+    .filter(function(item) { return chosen[item.id] === true })
+    .map(function(item) { return item.id })
+}
+
 function power(w, unitName) {
   if (!isNumber(w)) return "—"
   return unitName === "kW" ? (w / 1000).toFixed(2) + "kW" : w + "W"
