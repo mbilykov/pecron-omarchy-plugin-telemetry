@@ -64,7 +64,8 @@ only for a new key.
 
 - Left click opens the panel, middle click refreshes.
 - Arrow keys and Enter work on the switches.
-- Turning off an output that is carrying a load takes a second click within 5 s.
+- Turning AC off always takes a second click within 5 s, because the station
+  reads small loads as 0 W. DC asks for one only when it is carrying a load.
 - `omarchy-shell michael.pecron toggle` toggles the panel from a keybinding.
 
 Settings, in the widget's entry in `~/.config/omarchy/shell.json`:

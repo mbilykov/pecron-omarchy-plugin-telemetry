@@ -29,6 +29,14 @@ Item {
   readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures
   readonly property var outputs: ["ac", "dc"]
 
+  // Turning one of these off always takes a second click, load or not: the
+  // station reads small loads as 0 W, so a load can't be ruled out.
+  readonly property var guardedOutputs: ["ac"]
+
+  function needsConfirm(output) {
+    return station.guardedOutputs.indexOf(output) >= 0 || station.telemetry[output + "_out_w"] > 0
+  }
+
   function bridgeCommand(args) {
     return [station.bridgePath].concat(args)
   }
@@ -72,7 +80,11 @@ Item {
 
   function outputDetail(output) {
     if (station.pendingOutput === output) return "Switching…"
-    if (station.confirmOutput === output) return "carrying a load — click again to turn off"
+    if (station.confirmOutput === output) {
+      return station.telemetry[output + "_out_w"] > 0
+        ? "carrying a load — click again to turn off"
+        : "click again to turn off"
+    }
     if (!station.isOn(output)) return "Off"
     return output === "ac" ? Model.acDetail(station.telemetry) : ""
   }
@@ -81,7 +93,7 @@ Item {
     if (!station.online || station.pendingOutput !== "") return
     var turnOn = !station.isOn(output)
     // Cutting a live load is the one click worth a second thought.
-    if (!turnOn && station.telemetry[output + "_out_w"] > 0 && station.confirmOutput !== output) {
+    if (!turnOn && station.needsConfirm(output) && station.confirmOutput !== output) {
       station.confirmOutput = output
       confirmTimer.restart()
       return
