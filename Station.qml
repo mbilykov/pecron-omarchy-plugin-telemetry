@@ -1,0 +1,142 @@
+import QtQuick
+import Quickshell.Io
+import "Model.js" as Model
+
+// The station as the panel sees it: the latest reading from pecron-bridge,
+// whether it is reachable, and the AC/DC switches with their pending and
+// confirm states. Not visual; Panel.qml owns one.
+Item {
+  id: station
+
+  // Polls every pollSeconds, or every 15 s while the panel is open.
+  property int pollSeconds: 30
+  property bool opened: false
+
+  // A single missed session is routine: the station refuses bursts of them.
+  readonly property int offlineAfterFailures: 2
+  readonly property string bridgePath: Qt.resolvedUrl("pecron-bridge").toString().replace("file://", "")
+
+  property var telemetry: ({})
+  property int failures: 0
+  property double updatedAt: 0
+  // Ticks every second while the panel is open, for ages and clock times.
+  property double now: Date.now()
+  property string errorText: ""
+  property string pendingOutput: ""
+  property bool pendingState: false
+  property string confirmOutput: ""
+
+  readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures
+  readonly property var outputs: ["ac", "dc"]
+
+  function bridgeCommand(args) {
+    return [station.bridgePath].concat(args)
+  }
+
+  function refresh() {
+    if (station.pendingOutput === "" && !pollProc.running) pollProc.running = true
+  }
+
+  function applyResult(raw) {
+    var result = Model.parseResult(raw)
+    if (Model.hasTelemetry(result)) {
+      station.telemetry = result
+      station.updatedAt = Date.now()
+      station.failures = 0
+    }
+    return result
+  }
+
+  function handlePoll(raw) {
+    // A reading that started before the click would undo the pending switch.
+    if (station.pendingOutput !== "") return
+    var result = applyResult(raw)
+    if (result.ok) {
+      station.errorText = ""
+    } else {
+      station.failures += 1
+      station.errorText = result.error || "Bridge failed"
+    }
+  }
+
+  function handleAction(raw) {
+    var result = applyResult(raw)
+    station.errorText = result.ok ? "" : (result.error || "Bridge failed")
+    station.pendingOutput = ""
+  }
+
+  function isOn(output) {
+    if (station.pendingOutput === output) return station.pendingState
+    return station.telemetry[output + "_on"] === true
+  }
+
+  function outputDetail(output) {
+    if (station.pendingOutput === output) return "Switching…"
+    if (station.confirmOutput === output) return "carrying a load — click again to turn off"
+    if (!station.isOn(output)) return "Off"
+    return output === "ac" ? Model.acDetail(station.telemetry) : ""
+  }
+
+  function requestToggle(output) {
+    if (!station.online || station.pendingOutput !== "") return
+    var turnOn = !station.isOn(output)
+    // Cutting a live load is the one click worth a second thought.
+    if (!turnOn && station.telemetry[output + "_out_w"] > 0 && station.confirmOutput !== output) {
+      station.confirmOutput = output
+      confirmTimer.restart()
+      return
+    }
+    cancelConfirm()
+    station.errorText = ""
+    station.pendingOutput = output
+    station.pendingState = turnOn
+    actionProc.command = station.bridgeCommand(["set", output, turnOn ? "on" : "off"])
+    actionProc.running = true
+  }
+
+  function cancelConfirm() {
+    confirmTimer.stop()
+    station.confirmOutput = ""
+  }
+
+  onOpenedChanged: {
+    if (opened) {
+      station.now = Date.now()
+      station.refresh()
+    } else {
+      station.cancelConfirm()
+    }
+  }
+
+  Process {
+    id: pollProc
+    command: station.bridgeCommand(["status"])
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handlePoll(text) }
+  }
+
+  Process {
+    id: actionProc
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleAction(text) }
+  }
+
+  Timer {
+    interval: (station.opened ? 15 : station.pollSeconds) * 1000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: station.refresh()
+  }
+
+  Timer {
+    interval: 1000
+    running: station.opened
+    repeat: true
+    onTriggered: station.now = Date.now()
+  }
+
+  Timer {
+    id: confirmTimer
+    interval: 5000
+    onTriggered: station.confirmOutput = ""
+  }
+}

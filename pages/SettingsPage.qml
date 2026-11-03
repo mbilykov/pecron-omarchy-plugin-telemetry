@@ -1,0 +1,161 @@
+import QtQuick
+import qs.Commons
+import qs.Ui
+import "../components"
+import "../Model.js" as Model
+
+// The widget's settings: layout, power units and what the bar shows. Every
+// change is saved at once through prefs.
+Column {
+  id: page
+  required property Theme theme
+  required property var station
+  required property var prefs
+  signal backRequested()
+
+  readonly property var telemetry: station.telemetry
+  readonly property color fg: theme.foreground
+
+  spacing: Style.space(18)
+
+  Item {
+    width: parent.width
+    implicitHeight: Math.max(settingsLabels.implicitHeight, closeButton.implicitHeight)
+
+    Text {
+      id: settingsIcon
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(0xF0493) // cog
+      color: page.fg
+      font.family: page.theme.fontFamily
+      font.pixelSize: Style.font.iconLarge
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+    }
+
+    Column {
+      id: settingsLabels
+      anchors.left: settingsIcon.right
+      anchors.leftMargin: Style.space(10)
+      anchors.right: closeButton.left
+      anchors.rightMargin: Style.space(12)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(4)
+
+      Text {
+        textFormat: Text.PlainText
+        text: "Settings"
+        color: page.fg
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.title
+        font.bold: true
+      }
+
+      Caption { theme: page.theme; text: (page.telemetry.name || "Pecron").toUpperCase() }
+    }
+
+    Button {
+      id: closeButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      iconText: String.fromCodePoint(0xF0156) // close
+      bordered: true
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      tooltipText: "Back"
+      onClicked: page.backRequested()
+    }
+  }
+
+  Box {
+    theme: page.theme
+    title: "LAYOUT"
+    width: parent.width
+
+    Grid {
+      id: layoutGrid
+      width: parent.width
+      columns: 3
+      spacing: Style.space(6)
+
+      Repeater {
+        model: Model.LAYOUTS
+
+        Choice {
+          required property var modelData
+          theme: page.theme
+          width: (layoutGrid.width - layoutGrid.spacing * 2) / 3
+          name: modelData.name
+          hint: modelData.hint
+          selected: page.prefs.layout === modelData.id
+          onPicked: page.prefs.save({ layout: modelData.id })
+        }
+      }
+    }
+  }
+
+  Box {
+    theme: page.theme
+    title: "POWER UNITS"
+    width: parent.width
+
+    Item {
+      width: parent.width
+      implicitHeight: unitRow.implicitHeight
+
+      Text {
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "e.g. " + Model.power(page.telemetry.output_w, page.prefs.powerUnit)
+          + " · " + Model.energy(Model.storedWh(page.telemetry), page.prefs.powerUnit)
+        color: page.fg
+        opacity: 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      Row {
+        id: unitRow
+        anchors.right: parent.right
+
+        Repeater {
+          model: ["W", "kW"]
+
+          Choice {
+            required property string modelData
+            theme: page.theme
+            width: Style.space(64)
+            name: modelData
+            centered: true
+            selected: page.prefs.powerUnit === modelData
+            onPicked: page.prefs.save({ powerUnit: modelData })
+          }
+        }
+      }
+    }
+  }
+
+  Box {
+    theme: page.theme
+    title: "STATUS BAR"
+    width: parent.width
+
+    Repeater {
+      model: Model.BAR_ITEMS
+
+      CheckRow {
+        required property var modelData
+        required property int index
+        theme: page.theme
+        width: parent.width
+        label: modelData.label
+        hint: modelData.hint
+        sample: Model.barSample(modelData.id, page.telemetry, page.prefs.powerUnit)
+        checked: page.prefs.barItems[modelData.id] === true
+        last: index === Model.BAR_ITEMS.length - 1
+        onToggled: page.prefs.toggleBarItem(modelData.id)
+      }
+    }
+  }
+}
