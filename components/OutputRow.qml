@@ -16,15 +16,18 @@ BorderSurface {
   readonly property color fg: theme.foreground
   readonly property var telemetry: station.telemetry
   readonly property bool hot: hasCursor || rowMouse.containsMouse
+  readonly property bool confirming: station.confirmOutput === output
+  readonly property color warning: theme.warning
   readonly property bool showLoad: output === "ac" && station.isOn("ac") && station.pendingOutput === ""
-    && station.confirmOutput !== "ac" && Model.loadPercent(telemetry) !== null
+    && !confirming && Model.loadPercent(telemetry) !== null
 
-  // Every row is as tall as one with the load bar, so AC and DC match and the
-  // AC row keeps its size when the bar hides.
-  implicitHeight: titleRow.implicitHeight + rowContent.spacing + loadText.implicitHeight + Style.space(20)
+  // Every row is as tall as one with its second line, the load bar or the
+  // confirm prompt, so AC and DC match and no row jumps when it changes.
+  implicitHeight: titleRow.implicitHeight + rowContent.spacing
+    + Math.max(loadText.implicitHeight, confirmLine.implicitHeight) + Style.space(20)
   radius: Style.cornerRadius
   opacity: station.online ? 1 : 0.5
-  color: Style.controlFill(false, hot, fg, Commons.Color.accent)
+  color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12) : Style.controlFill(false, hot, fg, Commons.Color.accent)
   borderSpec: Border.controlSpec(hot ? "hover-cursor" : "normal", fg, Commons.Color.accent)
 
   Behavior on color { ColorAnimation { duration: 100 } }
@@ -74,6 +77,20 @@ BorderSurface {
       }
     }
 
+    // Waiting for the second click to turn the output off.
+    Text {
+      id: confirmLine
+      visible: row.confirming
+      width: parent.width
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(0xF0026) + "  " + row.station.confirmText(row.output) // alert
+      color: row.warning
+      font.family: row.theme.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
+      elide: Text.ElideRight
+    }
+
     Row {
       visible: row.showLoad
       width: parent.width
@@ -114,6 +131,15 @@ BorderSurface {
     busy: row.station.pendingOutput === row.output
     foreground: row.fg
     interactive: false
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    visible: row.confirming
+    color: "transparent"
+    radius: row.radius
+    border.width: Math.max(1, Style.space(2))
+    border.color: row.warning
   }
 
   MouseArea {

@@ -1,9 +1,13 @@
 import QtQuick
+import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 
 // Colors, font and the panel's own type sizes, shared by every component so
 // they follow the bar the widget sits on.
 QtObject {
+  id: theme
+
   property color foreground: "white"
   property string fontFamily: Style.font.family
 
@@ -11,4 +15,28 @@ QtObject {
   readonly property color border: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.3)
   readonly property int bigFigureSize: Math.round(Style.font.displayLarge * 1.45)
   readonly property int boxFigureSize: Math.round(Style.font.display * 0.75)
+
+  // Orange for prompts that ask for care without alarm. The shell exposes no
+  // orange, so it comes from the theme's colors.toml, then its yellow, then a
+  // fixed one.
+  readonly property color warning: themeColor(paletteFile.text(), "orange")
+    || themeColor(paletteFile.text(), "yellow") || "#e5a050"
+
+  function themeColor(toml, key) {
+    var match = new RegExp("^\\s*" + key + "\\s*=\\s*\"(#[0-9a-fA-F]{6})\"", "m").exec(toml || "")
+    return match ? match[1] : ""
+  }
+
+  property FileView paletteFile: FileView {
+    path: Commons.Color.currentThemePath + "/colors.toml"
+    watchChanges: true
+    onFileChanged: reload()
+  }
+
+  // A theme switch moves the current theme link rather than editing the file,
+  // so reread it whenever the shell's own colors change.
+  property Connections themeSwitch: Connections {
+    target: Commons.Color
+    function onAccentChanged() { theme.paletteFile.reload() }
+  }
 }

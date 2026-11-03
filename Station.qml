@@ -80,13 +80,16 @@ Item {
 
   function outputDetail(output) {
     if (station.pendingOutput === output) return "Switching…"
-    if (station.confirmOutput === output) {
-      return station.telemetry[output + "_out_w"] > 0
-        ? "carrying a load — click again to turn off"
-        : "click again to turn off"
-    }
     if (!station.isOn(output)) return "Off"
     return output === "ac" ? Model.acDetail(station.telemetry) : ""
+  }
+
+  // Shown on the row while it waits for the second click.
+  function confirmText(output) {
+    var name = output.toUpperCase()
+    return station.telemetry[output + "_out_w"] > 0
+      ? name + " is carrying a load. Click again to turn it off"
+      : "Click again to turn " + name + " off"
   }
 
   function requestToggle(output) {
