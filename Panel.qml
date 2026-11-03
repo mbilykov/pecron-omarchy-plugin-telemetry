@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -73,9 +74,9 @@ Panel {
 
   function outputDetail(output) {
     if (root.pendingOutput === output) return "Switching…"
-    if (root.confirmOutput === output)
-      return Model.watts(root.telemetry[output + "_out_w"]) + " load — click again to turn off"
-    return output === "ac" ? Model.acDetail(root.telemetry) : Model.dcDetail(root.telemetry)
+    if (root.confirmOutput === output) return "carrying a load — click again to turn off"
+    if (!root.isOn(output)) return "Off"
+    return output === "ac" ? Model.acDetail(root.telemetry) : ""
   }
 
   function requestToggle(output) {
@@ -106,8 +107,9 @@ Panel {
     }
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  readonly property bool showText: root.online && !(root.bar && root.bar.vertical)
+  implicitWidth: showText ? textButton.implicitWidth : button.implicitWidth
+  implicitHeight: showText ? textButton.implicitHeight : button.implicitHeight
 
   Process {
     id: pollProc
@@ -141,30 +143,39 @@ Panel {
     onTriggered: root.confirmOutput = ""
   }
 
+  function onBarPressed(b) {
+    if (b === Qt.MiddleButton) root.refresh()
+    else root.toggle()
+  }
+
+  WidgetButton {
+    id: textButton
+    anchors.fill: parent
+    visible: root.showText
+    bar: root.bar
+    text: Model.barText(root.telemetry)
+    tooltipText: ""
+    onPressed: function(b) { root.onBarPressed(b) }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
+    visible: !root.showText
     bar: root.bar
-    readonly property bool showPercent: root.online && !vertical
-    text: showPercent
-      ? root.telemetry.soc + "% " + Model.icon(root.telemetry.state, true)
-      : Model.icon(root.telemetry.state, root.online)
-    slotSize: Style.bar.iconSlot * (showPercent ? 2 : 1)
+    text: Model.icon(root.telemetry.state, root.online)
     tooltipText: ""
-    onPressed: function(b) {
-      if (b === Qt.MiddleButton) root.refresh()
-      else root.toggle()
-    }
+    onPressed: function(b) { root.onBarPressed(b) }
   }
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.showText ? textButton : button
     owner: root
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(380))
+    contentWidth: panel.fittedContentWidth(Style.space(440))
     contentHeight: panel.fittedContentHeight(column.implicitHeight)
 
     PanelKeyCatcher {
@@ -187,34 +198,35 @@ Panel {
         anchors.top: parent.top
         spacing: Style.space(14)
 
+        // Header: icon, name and state, data age, settings.
         Item {
           width: parent.width
-          implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight, heroPercent.implicitHeight)
+          implicitHeight: Math.max(headerLabels.implicitHeight, settingsButton.implicitHeight)
 
           Text {
-            id: heroIcon
+            id: headerIcon
             textFormat: Text.PlainText
             text: Model.icon(root.telemetry.state, root.online)
-            color: root.bar.foreground
+            color: root.fg
             font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.display
+            font.pixelSize: Style.font.iconLarge
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
           }
 
           Column {
-            id: heroLabels
-            anchors.left: heroIcon.right
-            anchors.leftMargin: Style.space(14)
-            anchors.right: heroPercent.left
-            anchors.rightMargin: Style.space(10)
+            id: headerLabels
+            anchors.left: headerIcon.right
+            anchors.leftMargin: Style.space(10)
+            anchors.right: headerAge.left
+            anchors.rightMargin: Style.space(12)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
+            spacing: Style.space(4)
 
             Text {
               textFormat: Text.PlainText
               text: root.telemetry.name || "Pecron"
-              color: root.bar.foreground
+              color: root.fg
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.title
               font.bold: true
@@ -224,120 +236,234 @@ Panel {
 
             Text {
               textFormat: Text.PlainText
-              text: Model.stateLabel(root.telemetry.state, root.online).toUpperCase()
-              color: Qt.darker(root.bar.foreground, 1.4)
+              text: Model.stateArrow(root.telemetry.state, root.online)
+                + Model.stateLabel(root.telemetry.state, root.online).toUpperCase()
+              color: root.fg
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
-              font.bold: true
-              font.letterSpacing: 1.2
+              font.letterSpacing: 1.4
               elide: Text.ElideRight
               width: parent.width
             }
           }
 
           Text {
-            id: heroPercent
+            id: headerAge
             textFormat: Text.PlainText
-            text: typeof root.telemetry.soc === "number" ? root.telemetry.soc + "%" : "—"
-            color: root.bar.foreground
-            opacity: root.online ? 1 : 0.5
+            text: Model.age(root.updatedAt, root.now).toLowerCase()
+            color: root.fg
+            opacity: 0.6
             font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.displayLarge
-            font.bold: true
-            anchors.right: parent.right
+            font.pixelSize: Style.font.caption
+            anchors.right: settingsButton.left
+            anchors.rightMargin: Style.space(12)
             anchors.verticalCenter: parent.verticalCenter
           }
+
+          // Placeholder until the plugin has a settings page.
+          Button {
+            id: settingsButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: String.fromCodePoint(0xF0493) // cog
+            bordered: true
+            foreground: root.fg
+            fontFamily: root.bar.fontFamily
+            tooltipText: "Settings"
+          }
         }
 
+        // CHARGE and TIME LEFT.
         Item {
           width: parent.width
-          implicitHeight: Style.space(8)
-
-          Rectangle {
-            id: barTrack
-            anchors.fill: parent
-            radius: height / 2
-            color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.12)
-          }
-
-          Rectangle {
-            anchors.left: barTrack.left
-            anchors.verticalCenter: barTrack.verticalCenter
-            height: barTrack.height
-            radius: barTrack.radius
-            color: root.bar.foreground
-            opacity: root.online ? 1 : 0.5
-            width: Math.max(barTrack.height, barTrack.width * root.socFraction)
-
-            Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-          }
-        }
-
-        Row {
-          visible: root.updatedAt > 0
-          width: parent.width
-          spacing: Style.space(20)
+          implicitHeight: Math.max(chargeBlock.implicitHeight, timeBlock.implicitHeight)
+          opacity: root.online ? 1 : 0.5
 
           Column {
-            width: (parent.width - parent.spacing) / 2
-            spacing: Style.spacing.labelGap
-            InfoPair { label: "Input"; value: Model.watts(root.telemetry.input_w) }
-            InfoPair { label: "AC in"; value: Model.watts(root.telemetry.ac_in_w) }
-            InfoPair { label: "DC / PV in"; value: Model.watts(root.telemetry.dc_in_w) }
-            InfoPair {
-              label: root.telemetry.state === "charging" ? "Time to full" : "Time left"
-              value: Model.duration(root.telemetry.minutes)
+            id: chargeBlock
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            spacing: Style.space(6)
+
+            Caption { text: "CHARGE" }
+
+            BigFigure {
+              parts: typeof root.telemetry.soc === "number" ? [{ value: root.telemetry.soc, unit: "%" }] : []
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              text: Model.batteryFlow(root.telemetry)
+              color: root.fg
+              opacity: 0.6
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
             }
           }
 
           Column {
+            id: timeBlock
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: Style.space(6)
+
+            Caption {
+              anchors.right: parent.right
+              text: Model.timeLabel(root.telemetry.state).toUpperCase()
+            }
+
+            BigFigure {
+              anchors.right: parent.right
+              parts: Model.durationParts(root.telemetry.minutes)
+            }
+
+            Text {
+              anchors.right: parent.right
+              textFormat: Text.PlainText
+              text: Model.etaLabel(root.telemetry, root.now)
+              color: root.fg
+              opacity: 0.6
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+          }
+        }
+
+        // Charge as 20 segments of 5 %.
+        Row {
+          id: segments
+          width: parent.width
+          spacing: Style.space(3)
+          opacity: root.online ? 1 : 0.5
+          readonly property int filled: Math.round((root.telemetry.soc || 0) / 5)
+
+          Repeater {
+            model: 20
+            Rectangle {
+              required property int index
+              width: (segments.width - segments.spacing * 19) / 20
+              height: Style.space(7)
+              color: index < segments.filled ? root.fg : root.faint
+              Behavior on color { ColorAnimation { duration: 200 } }
+            }
+          }
+        }
+
+        Box {
+          title: "BATTERY"
+          width: parent.width
+          opacity: root.online ? 1 : 0.5
+
+          Row {
+            width: parent.width
+            spacing: 0
+
+            Column {
+              width: parent.width / 2
+              rightPadding: Style.space(12)
+              spacing: Style.space(8)
+
+              Row {
+                spacing: Style.space(8)
+                Text {
+                  textFormat: Text.PlainText
+                  text: Model.storedWh(root.telemetry) === null ? "—" : String(Model.storedWh(root.telemetry))
+                  color: root.fg
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: root.boxFigureSize
+                  font.bold: true
+                }
+                Text {
+                  anchors.baseline: parent.children[0].baseline
+                  textFormat: Text.PlainText
+                  text: "/ " + Model.unit(root.telemetry.capacity_wh, "Wh")
+                  color: root.fg
+                  opacity: 0.6
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+              }
+
+              Column {
+                width: parent.width - parent.rightPadding
+                spacing: Style.space(6)
+                InfoPair { label: "Capacity"; value: Model.unit(root.telemetry.capacity_wh, "Wh") }
+                InfoPair { label: "Used"; value: Model.unit(Model.usedWh(root.telemetry), "Wh") }
+                InfoPair { label: "Power"; value: Model.signed(root.telemetry.battery_w) + " W" }
+              }
+            }
+
+            Rectangle {
+              width: 1
+              height: batteryRight.height
+              anchors.bottom: parent.bottom
+              color: root.faint
+            }
+
+            Column {
+              id: batteryRight
+              width: parent.width / 2 - 1
+              leftPadding: Style.space(12)
+              spacing: Style.space(6)
+              anchors.bottom: parent.bottom
+              InfoPair { width: batteryRight.width - batteryRight.leftPadding; label: "Voltage"; value: Model.unit(root.telemetry.voltage, "V") }
+              InfoPair { width: batteryRight.width - batteryRight.leftPadding; label: "Current"; value: Model.unit(root.telemetry.current, "A") }
+              InfoPair { width: batteryRight.width - batteryRight.leftPadding; label: "Temp"; value: Model.unit(root.telemetry.temperature, "°C") }
+            }
+          }
+
+          Repeater {
+            model: root.telemetry.packs || []
+            InfoPair {
+              required property var modelData
+              required property int index
+              label: "Pack " + (index + 1)
+              value: Model.unit(modelData.soc, "%") + " · " + Model.unit(modelData.voltage, "V")
+            }
+          }
+        }
+
+        Row {
+          width: parent.width
+          spacing: Style.space(10)
+          opacity: root.online ? 1 : 0.5
+
+          Box {
+            id: inputBox
+            title: "INPUT"
             width: (parent.width - parent.spacing) / 2
-            spacing: Style.spacing.labelGap
-            InfoPair { label: "Output"; value: Model.watts(root.telemetry.output_w) }
-            InfoPair { label: "Voltage"; value: Model.unit(root.telemetry.voltage, "V") }
-            InfoPair { label: "Current"; value: Model.unit(root.telemetry.current, "A") }
-            InfoPair { label: "Temperature"; value: Model.unit(root.telemetry.temperature, "°C") }
+            height: Math.max(inputBox.implicitHeight, outputBox.implicitHeight)
+            BoxFigure { text: Model.watts(root.telemetry.input_w); dim: !(root.telemetry.input_w > 0) }
+            InfoPair { label: "AC"; value: Model.watts(root.telemetry.ac_in_w) }
+            InfoPair { label: "PV"; value: Model.watts(root.telemetry.dc_in_w) }
           }
-        }
 
-        Repeater {
-          model: root.telemetry.packs || []
-          InfoPair {
-            required property var modelData
-            required property int index
-            label: "Pack " + (index + 1)
-            value: Model.unit(modelData.soc, "%") + " · " + Model.unit(modelData.voltage, "V")
+          Box {
+            id: outputBox
+            title: "OUTPUT"
+            width: (parent.width - parent.spacing) / 2
+            height: inputBox.height
+            BoxFigure { text: Model.watts(root.telemetry.output_w); dim: !(root.telemetry.output_w > 0) }
+            InfoPair { label: "Load"; value: Model.unit(Model.loadPercent(root.telemetry), "%") }
+            InfoPair { label: "Rated"; value: Model.watts(root.telemetry.rated_w) }
+            InfoPair { label: "Loss"; value: Model.watts(Model.lossW(root.telemetry)) }
           }
-        }
-
-        PanelSeparator {
-          foreground: root.bar.foreground
         }
 
         Column {
           width: parent.width
           spacing: Style.space(6)
 
-          PanelSectionHeader {
-            text: "OUTPUTS"
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-          }
+          Caption { text: "OUTPUTS" }
 
           Repeater {
             model: root.outputs
-            Toggle {
+            OutputRow {
               required property string modelData
               required property int index
               width: parent.width
-              opacity: root.online ? 1 : 0.5
-              label: modelData.toUpperCase()
-              description: root.online ? root.outputDetail(modelData) : "Unavailable"
-              checked: root.isOn(modelData)
+              output: modelData
               hasCursor: root.cursorIndex === index
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-              onClicked: root.requestToggle(modelData)
             }
           }
         }
@@ -347,22 +473,243 @@ Panel {
           width: parent.width
           textFormat: Text.PlainText
           text: root.errorText
-          color: root.bar.foreground
+          color: root.fg
           wrapMode: Text.Wrap
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
+      }
+    }
+  }
+
+  readonly property color fg: root.bar.foreground
+  readonly property int bigFigureSize: Math.round(Style.font.displayLarge * 1.45)
+  readonly property int boxFigureSize: Math.round(Style.font.display * 0.75)
+  readonly property color faint: Qt.rgba(fg.r, fg.g, fg.b, 0.12)
+
+  // Small spaced-out section label.
+  component Caption: Text {
+    textFormat: Text.PlainText
+    color: root.fg
+    opacity: 0.6
+    font.family: root.bar.fontFamily
+    font.pixelSize: Style.font.caption
+    font.letterSpacing: 1.6
+  }
+
+  // Large figure built from number and unit pairs, such as 1h 22m or 83%.
+  component BigFigure: Row {
+    property var parts: []
+    spacing: Style.space(2)
+
+    Text {
+      visible: parent.parts.length === 0
+      textFormat: Text.PlainText
+      text: "—"
+      color: root.fg
+      font.family: root.bar.fontFamily
+      font.pixelSize: root.bigFigureSize
+      font.bold: true
+    }
+
+    Repeater {
+      model: parent.parts
+      Row {
+        required property var modelData
+        required property int index
+        rightPadding: index < parent.parts.length - 1 ? Style.space(8) : 0
 
         Text {
-          width: parent.width
+          id: figure
           textFormat: Text.PlainText
-          text: Model.age(root.updatedAt, root.now)
-          color: root.bar.foreground
+          text: String(modelData.value)
+          color: root.fg
+          font.family: root.bar.fontFamily
+          font.pixelSize: root.bigFigureSize
+          font.bold: true
+        }
+
+        Text {
+          anchors.baseline: figure.baseline
+          textFormat: Text.PlainText
+          text: modelData.unit
+          color: root.fg
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.iconLarge
+        }
+      }
+    }
+  }
+
+  // Bordered group with its title set into the top border.
+  component Box: Item {
+    id: box
+    property string title: ""
+    default property alias content: boxColumn.data
+
+    implicitHeight: boxColumn.implicitHeight + boxColumn.anchors.topMargin + Style.space(10)
+
+    Rectangle {
+      anchors.fill: parent
+      anchors.topMargin: boxTitle.height / 2
+      color: "transparent"
+      border.width: 1
+      border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.3)
+    }
+
+    Text {
+      id: boxTitle
+      x: Style.space(8)
+      leftPadding: Style.space(5)
+      rightPadding: Style.space(5)
+      textFormat: Text.PlainText
+      text: box.title
+      color: root.fg
+      font.family: root.bar.fontFamily
+      font.pixelSize: Style.font.caption
+      font.letterSpacing: 1.6
+
+      Rectangle {
+        anchors.fill: parent
+        z: -1
+        color: Commons.Color.popups.background
+      }
+    }
+
+    Column {
+      id: boxColumn
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.topMargin: boxTitle.height + Style.space(6)
+      anchors.leftMargin: Style.space(12)
+      anchors.rightMargin: Style.space(12)
+      spacing: Style.space(5)
+    }
+  }
+
+  component BoxFigure: Text {
+    property bool dim: false
+    bottomPadding: Style.space(3)
+    textFormat: Text.PlainText
+    color: root.fg
+    opacity: dim ? 0.55 : 1
+    font.family: root.bar.fontFamily
+    font.pixelSize: root.boxFigureSize
+    font.bold: true
+  }
+
+  // One output with its reading, an AC load bar, and the switch. The whole row
+  // takes the click, like Toggle.
+  component OutputRow: BorderSurface {
+    id: row
+    property string output: ""
+    property bool hasCursor: false
+    readonly property bool hot: hasCursor || rowMouse.containsMouse
+    readonly property bool isAc: output === "ac"
+    readonly property bool showLoad: isAc && root.isOn("ac") && root.pendingOutput === "" && root.confirmOutput !== "ac"
+      && Model.loadPercent(root.telemetry) !== null
+
+    implicitHeight: rowContent.implicitHeight + Style.space(20)
+    radius: Style.cornerRadius
+    opacity: root.online ? 1 : 0.5
+    color: Style.controlFill(false, hot, root.fg, Commons.Color.accent)
+    borderSpec: Border.controlSpec(hot ? "hover-cursor" : "normal", root.fg, Commons.Color.accent)
+
+    Behavior on color { ColorAnimation { duration: 100 } }
+
+    Column {
+      id: rowContent
+      anchors.left: parent.left
+      anchors.right: rowSwitch.left
+      anchors.leftMargin: Style.space(12)
+      anchors.rightMargin: Style.space(14)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(6)
+
+      Row {
+        spacing: Style.space(10)
+
+        Text {
+          id: rowLabel
+          textFormat: Text.PlainText
+          text: row.output.toUpperCase()
+          color: root.fg
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.title
+          font.bold: true
+        }
+
+        Text {
+          anchors.baseline: rowLabel.baseline
+          visible: root.online && root.isOn(row.output) && root.pendingOutput !== row.output
+          textFormat: Text.PlainText
+          text: Model.watts(root.telemetry[row.output + "_out_w"])
+          color: root.fg
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.title
+          font.bold: true
+        }
+
+        Text {
+          anchors.baseline: rowLabel.baseline
+          textFormat: Text.PlainText
+          text: root.online ? root.outputDetail(row.output) : "Unavailable"
+          color: root.fg
+          opacity: 0.6
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
+
+      Row {
+        visible: row.showLoad
+        width: parent.width
+        spacing: Style.space(12)
+
+        Rectangle {
+          width: parent.width - loadText.width - parent.spacing
+          height: Style.space(4)
+          anchors.verticalCenter: parent.verticalCenter
+          color: root.faint
+
+          Rectangle {
+            height: parent.height
+            width: parent.width * (Model.loadPercent(root.telemetry) || 0) / 100
+            color: root.fg
+            Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+          }
+        }
+
+        Text {
+          id: loadText
+          textFormat: Text.PlainText
+          text: Model.loadPercent(root.telemetry) + "% of " + Model.watts(root.telemetry.rated_w)
+          color: root.fg
           opacity: 0.6
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
         }
       }
+    }
+
+    ToggleSwitch {
+      id: rowSwitch
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(12)
+      anchors.verticalCenter: parent.verticalCenter
+      checked: root.isOn(row.output)
+      busy: root.pendingOutput === row.output
+      foreground: root.fg
+      interactive: false
+    }
+
+    MouseArea {
+      id: rowMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.requestToggle(row.output)
     }
   }
 
@@ -378,7 +725,7 @@ Panel {
       anchors.left: parent.left
       textFormat: Text.PlainText
       text: parent.label
-      color: root.bar.foreground
+      color: root.fg
       opacity: 0.6
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -388,7 +735,7 @@ Panel {
       anchors.right: parent.right
       textFormat: Text.PlainText
       text: parent.value
-      color: root.bar.foreground
+      color: root.fg
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
