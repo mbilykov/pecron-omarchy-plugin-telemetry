@@ -105,11 +105,10 @@ a load of about 10 W showed as 0 W of output. Yet `remain_time` was 4080 min
 39 W. So the station computes runtime from the actual pack drain, which includes
 about 29 W of inverter idle draw, not from the output reading.
 
-**Known bridge issue.** `snapshot()` in `pecron-bridge` decides the state by
-comparing input with output. When both read 0 it reports `idle` and drops the
-runtime, even though the pack is discharging. Deriving the state from the sign
-of the pack current, with a small dead band, would show "discharging · 68 h"
-instead.
+**State comes from the pack current.** `snapshot()` in `pecron-bridge` takes the
+state from the sign of the pack current, with a 0.2 A dead band, and falls back
+to comparing input with output only when there is no current reading. Comparing
+input with output alone reported `idle` under a small load and hid the runtime.
 
 **Still to confirm on the F3000:**
 

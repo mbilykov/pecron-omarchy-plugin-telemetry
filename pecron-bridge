@@ -41,6 +41,9 @@ READ_ATTEMPTS = 3
 WRITE_ATTEMPTS = 8
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+# The output sensor reads small loads as 0 W, so charge direction comes from the
+# pack current. Below this many amps either way the pack counts as idle.
+IDLE_CURRENT_A = 0.2
 
 
 class BridgeError(Exception):
@@ -81,6 +84,21 @@ def attached_packs(kv):
     return packs
 
 
+def charge_state(current, input_w, output_w):
+    """Charging, discharging or idle, from the pack current when there is one."""
+    if current is not None:
+        if current > IDLE_CURRENT_A:
+            return "charging"
+        if current < -IDLE_CURRENT_A:
+            return "discharging"
+        return "idle"
+    if input_w > output_w:
+        return "charging"
+    if output_w > input_w:
+        return "discharging"
+    return "idle"
+
+
 def snapshot(kv, extract_soc, extract_power):
     """Turn a raw telemetry dict into the flat shape the widget renders."""
     soc = extract_soc(kv)
@@ -89,14 +107,12 @@ def snapshot(kv, extract_soc, extract_power):
     input_w = extract_power(kv, "total_input_power", "ac_input_power", "dc_input_power") or 0
     output_w = extract_power(kv, "total_output_power", "ac_output_power", "dc_output_power") or 0
 
-    if input_w > output_w:
-        state = "charging"
+    state = charge_state(current, input_w, output_w)
+    if state == "charging":
         minutes = rounded(kv.get("remain_charging_time"))
-    elif output_w > input_w:
-        state = "discharging"
+    elif state == "discharging":
         minutes = rounded(kv.get("remain_time"))
     else:
-        state = "idle"
         minutes = None
     # Local transports report near-zero runtime on a well-charged pack.
     if not minutes or (minutes <= 5 and (soc or 0) > 50):
@@ -108,6 +124,8 @@ def snapshot(kv, extract_soc, extract_power):
         "minutes": minutes,
         "voltage": rounded(voltage, 1),
         "current": rounded(current, 1),
+        # Positive into the pack, negative out of it.
+        "battery_w": rounded(voltage * current) if voltage is not None and current is not None else None,
         "temperature": rounded(nested(kv, "host_packet_data_jdb", "host_packet_temp")),
         "input_w": input_w,
         "output_w": output_w,
