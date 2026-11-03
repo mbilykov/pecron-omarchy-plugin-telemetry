@@ -1,32 +1,64 @@
 # Pecron for Omarchy
 
 Bar widget for a Pecron power station: charge in the bar, and a panel with
-telemetry and AC/DC switches. It talks to the station over the local network
-only (TCP 6607). Built and tested on an F3000LFP.
+telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
-## Requirements
+It works over local Wi-Fi only (TCP 6607), and the first connection still needs
+a one-time run of pecron-monitor. Sign-in from the panel, automatic discovery,
+encrypted secrets, Bluetooth and cloud are planned: see the
+[roadmap](docs/roadmap.md).
 
-- `python-pycryptodome` and `python-yaml`
-- A `config.yaml` from one run of
-  [pecron-monitor](https://github.com/attractify-logan/pecron-monitor) `--setup`.
-  The station's `auth_key` can only be fetched from the Pecron cloud, so this
-  step needs internet once. The first device in the file must have `lan_ip`,
-  `auth_key` and `tsl_cache`.
+## Connect a station
 
-## Install
+You need the station on your Wi-Fi, its Device Key (Pecron app: Device → ⚙️ →
+Device Info) and your Pecron account. Internet is needed only for this setup,
+because the station's `auth_key` can only be fetched from the Pecron cloud.
 
-```bash
-sudo pacman -S --needed python-pycryptodome python-yaml
-git clone <this repository> ~/.config/omarchy/plugins/michael.pecron
-~/.config/omarchy/plugins/michael.pecron/pecron-bridge import-config ~/Work/pecron-monitor/config.yaml
-omarchy-shell shell rescanPlugins
-omarchy plugin enable michael.pecron --section right
-```
+1. Install the plugin:
 
-`import-config` writes `~/.config/pecron/config.yaml` with mode 600. It keeps
-only what local access needs and leaves your Pecron account password behind.
-The file still holds the station's `auth_key`, so keep it private. Rerun the
-command if the station's IP address changes.
+   ```bash
+   sudo pacman -S --needed python-pycryptodome python-yaml
+   git clone <this repository> ~/.config/omarchy/plugins/michael.pecron
+   ```
+
+2. Run pecron-monitor's setup once to get the key:
+
+   ```bash
+   git clone https://github.com/attractify-logan/pecron-monitor.git ~/Work/pecron-monitor
+   cd ~/Work/pecron-monitor
+   python -m venv .venv
+   .venv/bin/pip install -e .
+   .venv/bin/pecron-monitor --setup
+   ```
+
+3. Import what the plugin needs, and check the connection:
+
+   ```bash
+   cd ~/.config/omarchy/plugins/michael.pecron
+   ./pecron-bridge import-config ~/Work/pecron-monitor/config.yaml
+   ./pecron-bridge status
+   ```
+
+   `status` should print `"ok": true`.
+
+4. Enable the widget:
+
+   ```bash
+   omarchy-shell shell rescanPlugins
+   omarchy plugin enable michael.pecron --section right
+   ```
+
+### What is stored
+
+`import-config` writes `~/.config/pecron/config.yaml` with mode 600. It holds the
+station's IP, name, device key, control map and `auth_key`, but not your account
+email or password. `auth_key` is in plain text and gives control of the station
+on your network, so keep the file private.
+
+pecron-monitor's own `config.yaml` does contain your email and password in plain
+text. The plugin does not use that file after the import. To remove them, delete
+the `email` and `password` lines or the whole file; you would need `--setup` again
+only for a new key.
 
 ## Use
 
@@ -41,6 +73,38 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`:
 |-----|---------|---------|
 | `pollSeconds` | `30` | Refresh interval, minimum 15. The open panel refreshes every 15 s. |
 
+The widget shows Offline after two failed polls in a row, usually within about
+a minute. Until then the bar and panel keep showing the last reading; after that
+the panel dims it and disables the switches.
+
+## If the widget shows Offline
+
+Check that the station is on and has Wi-Fi, then run `./pecron-bridge status` from
+the plugin folder.
+
+| Output | Meaning | Fix |
+|--------|---------|-----|
+| `"ok": true` | Connection works | Wait for the next poll, or middle-click the widget |
+| `station unreachable` | No answer at the saved IP | See below |
+| `cannot read ...config.yaml` | Not connected yet | Follow [Connect a station](#connect-a-station) |
+| `missing Python module` | Dependency not installed | Install the packages from step 1 |
+
+### If the IP changed
+
+The router normally gives the station an address by DHCP, and it may change, for
+example after the router restarts or the station stays off for a long time. The
+plugin does not search for it yet, so `station unreachable` is what you will see.
+
+1. Find the station's current IP in your router's client list. Compare it with
+   `lan_ip` in `~/.config/pecron/config.yaml`.
+2. If they differ, edit `lan_ip` in that file. No restart is needed; the next poll
+   uses it.
+3. To stop this happening, reserve the IP for the station in your router (DHCP
+   reservation).
+
+Running `import-config` again does not help on its own, because it copies the old
+IP from pecron-monitor's config.
+
 ## Session limit
 
 The station refuses handshakes after a few sessions in a row, then recovers
@@ -52,7 +116,6 @@ as a running `pecron-monitor`, shares this limit.
 ## Command line
 
 ```bash
-./pecron-bridge import-config ~/Work/pecron-monitor/config.yaml
 ./pecron-bridge status
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
@@ -62,8 +125,8 @@ Each run prints one JSON object and exits non-zero on failure.
 
 ## Development
 
-A symlink into `~/.config/omarchy/plugins` works for development, but the shell
-keeps the loaded QML cached, so run `omarchy restart shell` after changing
+The plugin folder can be a symlink to a working copy in
+`~/.config/omarchy/plugins`, but the shell keeps the loaded QML cached, so run `omarchy restart shell` after changing
 `Panel.qml` or `Model.js`. `pecron-bridge` is picked up on its next run.
 
 ## Vendored code
