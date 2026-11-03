@@ -104,7 +104,22 @@ Panel {
       root.refresh()
     } else {
       root.confirmOutput = ""
+      root.settingsOpen = false
     }
+  }
+
+  // Settings page. A mock for now: choices live only until the shell restarts,
+  // and only the status bar and power units take effect.
+  property bool settingsOpen: false
+  property string layoutChoice: "a2"
+  property string powerUnit: "W"
+  property var barChoice: ({ soc: true, time: true })
+
+  function toggleBarItem(id) {
+    var next = {}
+    for (var key in root.barChoice) next[key] = root.barChoice[key]
+    next[id] = !next[id]
+    root.barChoice = next
   }
 
   readonly property bool showText: root.online && !(root.bar && root.bar.vertical)
@@ -153,7 +168,7 @@ Panel {
     anchors.fill: parent
     visible: root.showText
     bar: root.bar
-    text: Model.barText(root.telemetry)
+    text: Model.barText(root.telemetry, root.barChoice, root.powerUnit) || Model.icon(root.telemetry.state, true)
     tooltipText: ""
     onPressed: function(b) { root.onBarPressed(b) }
   }
@@ -176,19 +191,23 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(440))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight)
+    contentHeight: panel.fittedContentHeight(root.settingsOpen ? settingsColumn.implicitHeight : column.implicitHeight)
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
+        if (root.settingsOpen) return
         if (dy !== 0) root.cursorIndex = dy > 0 ? 1 : 0
         else if (root.cursorIndex < 0) root.cursorIndex = 0
       }
       onActivateRequested: {
-        if (root.cursorIndex >= 0) root.requestToggle(root.outputs[root.cursorIndex])
+        if (!root.settingsOpen && root.cursorIndex >= 0) root.requestToggle(root.outputs[root.cursorIndex])
       }
-      onCloseRequested: root.close()
+      onCloseRequested: {
+        if (root.settingsOpen) root.settingsOpen = false
+        else root.close()
+      }
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
       Column {
@@ -196,6 +215,7 @@ Panel {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
+        visible: !root.settingsOpen
         spacing: Style.space(14)
 
         // Header: icon, name and state, data age, settings.
@@ -260,7 +280,6 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
           }
 
-          // Placeholder until the plugin has a settings page.
           Button {
             id: settingsButton
             anchors.right: parent.right
@@ -270,6 +289,7 @@ Panel {
             foreground: root.fg
             fontFamily: root.bar.fontFamily
             tooltipText: "Settings"
+            onClicked: root.settingsOpen = true
           }
         }
 
@@ -477,6 +497,147 @@ Panel {
           wrapMode: Text.Wrap
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
+        }
+      }
+
+      Column {
+        id: settingsColumn
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        visible: root.settingsOpen
+        spacing: Style.space(18)
+
+        Item {
+          width: parent.width
+          implicitHeight: Math.max(settingsLabels.implicitHeight, closeButton.implicitHeight)
+
+          Text {
+            id: settingsIcon
+            textFormat: Text.PlainText
+            text: String.fromCodePoint(0xF0493) // cog
+            color: root.fg
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.iconLarge
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          Column {
+            id: settingsLabels
+            anchors.left: settingsIcon.right
+            anchors.leftMargin: Style.space(10)
+            anchors.right: closeButton.left
+            anchors.rightMargin: Style.space(12)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Text {
+              textFormat: Text.PlainText
+              text: "Settings"
+              color: root.fg
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.title
+              font.bold: true
+            }
+
+            Caption { text: (root.telemetry.name || "Pecron").toUpperCase() }
+          }
+
+          Button {
+            id: closeButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: String.fromCodePoint(0xF0156) // close
+            bordered: true
+            foreground: root.fg
+            fontFamily: root.bar.fontFamily
+            tooltipText: "Back"
+            onClicked: root.settingsOpen = false
+          }
+        }
+
+        Box {
+          title: "LAYOUT"
+          width: parent.width
+
+          Grid {
+            id: layoutGrid
+            width: parent.width
+            columns: 3
+            spacing: Style.space(6)
+
+            Repeater {
+              model: Model.LAYOUTS
+              Choice {
+                required property var modelData
+                width: (layoutGrid.width - layoutGrid.spacing * 2) / 3
+                name: modelData.name
+                hint: modelData.hint
+                selected: root.layoutChoice === modelData.id
+                onPicked: root.layoutChoice = modelData.id
+              }
+            }
+          }
+        }
+
+        Box {
+          title: "POWER UNITS"
+          width: parent.width
+
+          Item {
+            width: parent.width
+            implicitHeight: unitRow.implicitHeight
+
+            Text {
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: "e.g. " + Model.power(root.telemetry.output_w, root.powerUnit)
+                + " · " + Model.energy(Model.storedWh(root.telemetry), root.powerUnit)
+              color: root.fg
+              opacity: 0.6
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Row {
+              id: unitRow
+              anchors.right: parent.right
+
+              Repeater {
+                model: ["W", "kW"]
+                Choice {
+                  required property string modelData
+                  width: Style.space(64)
+                  name: modelData
+                  centered: true
+                  selected: root.powerUnit === modelData
+                  onPicked: root.powerUnit = modelData
+                }
+              }
+            }
+          }
+        }
+
+        Box {
+          title: "STATUS BAR"
+          width: parent.width
+
+          Repeater {
+            model: Model.BAR_ITEMS
+            CheckRow {
+              required property var modelData
+              required property int index
+              width: parent.width
+              label: modelData.label
+              hint: modelData.hint
+              sample: Model.barSample(modelData.id, root.telemetry, root.powerUnit)
+              checked: root.barChoice[modelData.id] === true
+              last: index === Model.BAR_ITEMS.length - 1
+              onToggled: root.toggleBarItem(modelData.id)
+            }
+          }
         }
       }
     }
@@ -713,6 +874,157 @@ Panel {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: root.requestToggle(row.output)
+    }
+  }
+
+  // Selectable tile: a layout option or a unit.
+  component Choice: Rectangle {
+    id: choice
+    property string name: ""
+    property string hint: ""
+    property bool selected: false
+    property bool centered: false
+    signal picked()
+
+    readonly property color accent: Commons.Color.accent
+    implicitHeight: choiceText.implicitHeight + Style.space(hint === "" ? 14 : 16)
+    color: selected ? Qt.rgba(accent.r, accent.g, accent.b, 0.12)
+      : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, choiceMouse.containsMouse ? 0.08 : 0.04)
+    border.width: 1
+    border.color: selected ? accent : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.3)
+
+    Column {
+      id: choiceText
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(10)
+      spacing: Style.space(2)
+
+      Text {
+        width: parent.width
+        horizontalAlignment: choice.centered ? Text.AlignHCenter : Text.AlignLeft
+        textFormat: Text.PlainText
+        text: choice.name
+        color: root.fg
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.body
+        font.bold: true
+        elide: Text.ElideRight
+      }
+
+      Text {
+        visible: choice.hint !== ""
+        width: parent.width
+        textFormat: Text.PlainText
+        text: choice.hint
+        color: root.fg
+        opacity: 0.6
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
+      }
+    }
+
+    MouseArea {
+      id: choiceMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: choice.picked()
+    }
+  }
+
+  // Checkbox row with a hint and a live sample of the value.
+  component CheckRow: Item {
+    id: check
+    property string label: ""
+    property string hint: ""
+    property string sample: ""
+    property bool checked: false
+    property bool last: false
+    signal toggled()
+
+    implicitHeight: checkLabels.implicitHeight + Style.space(14)
+
+    Rectangle {
+      id: checkBox
+      width: Style.space(14)
+      height: width
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      color: check.checked ? root.fg : "transparent"
+      border.width: 1
+      border.color: check.checked ? root.fg : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.45)
+
+      Text {
+        anchors.centerIn: parent
+        visible: check.checked
+        textFormat: Text.PlainText
+        text: String.fromCodePoint(0xF012C) // check
+        color: Commons.Color.popups.background
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+    }
+
+    Column {
+      id: checkLabels
+      anchors.left: checkBox.right
+      anchors.leftMargin: Style.space(12)
+      anchors.right: checkSample.left
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(2)
+
+      Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        text: check.label
+        color: root.fg
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.body
+        elide: Text.ElideRight
+      }
+
+      Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        text: check.hint
+        color: root.fg
+        opacity: 0.6
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
+      }
+    }
+
+    Text {
+      id: checkSample
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: check.sample
+      color: root.fg
+      opacity: check.checked ? 1 : 0.6
+      font.family: root.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+
+    Rectangle {
+      visible: !check.last
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      height: 1
+      color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: check.toggled()
     }
   }
 

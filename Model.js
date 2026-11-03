@@ -132,10 +132,67 @@ function batteryFlow(t) {
   return "0 W battery"
 }
 
-function barText(t) {
-  var text = t.soc + "% " + icon(t.state, true)
-  var time = shortDuration(t.minutes)
-  return time ? text + " " + time : text
+var LAYOUTS = [
+  { id: "a", name: "Classic", hint: "A · columns" },
+  { id: "a2", name: "Battery first", hint: "A2 · boxed" },
+  { id: "flow", name: "Flow", hint: "B · diagram" },
+  { id: "rings", name: "Rings", hint: "C · gauges" },
+  { id: "trend", name: "Trend", hint: "D · history" },
+  { id: "term", name: "Terminal", hint: "E · dense" }
+]
+
+var BAR_ITEMS = [
+  { id: "soc", label: "Battery charge", hint: "percent" },
+  { id: "time", label: "Time to full / empty", hint: "↑ charging · ↓ discharging" },
+  { id: "power", label: "Input / output power", hint: "what flows in or out now" },
+  { id: "energy", label: "Remaining energy", hint: "stored in battery" },
+  { id: "runtime", label: "Runtime at current load", hint: "even while on grid" }
+]
+
+function power(w, unitName) {
+  if (!isNumber(w)) return "—"
+  return unitName === "kW" ? (w / 1000).toFixed(2) + "kW" : w + "W"
+}
+
+function energy(wh, unitName) {
+  if (!isNumber(wh)) return "—"
+  return unitName === "kW" ? (wh / 1000).toFixed(2) + "kWh" : wh + "Wh"
+}
+
+// Minutes the stored energy lasts at the present output, ignoring any input.
+function runtimeAtLoad(t) {
+  var stored = storedWh(t)
+  if (stored === null || !isNumber(t.output_w) || t.output_w <= 0) return null
+  return Math.round(stored / t.output_w * 60)
+}
+
+function barSample(id, t, unitName) {
+  if (id === "soc") return isNumber(t.soc) ? t.soc + "%" : "—"
+  if (id === "time") {
+    var time = shortDuration(t.minutes)
+    if (!time) return "—"
+    return (t.state === "charging" ? "↑ " : "↓ ") + time
+  }
+  if (id === "power") {
+    if (t.input_w > 0 && t.input_w >= (t.output_w || 0)) return "+" + power(t.input_w, unitName)
+    return power(t.output_w, unitName)
+  }
+  // A car battery rather than a cell, so it doesn't read as the laptop's own.
+  if (id === "energy") return String.fromCodePoint(0xF010C) + " " + energy(storedWh(t), unitName)
+  if (id === "runtime") {
+    var minutes = runtimeAtLoad(t)
+    return minutes === null ? "—" : "~" + shortDuration(minutes)
+  }
+  return ""
+}
+
+// The bar's text from the chosen items, in BAR_ITEMS order. Empty when none
+// is chosen, so the caller can fall back to the icon.
+function barText(t, chosen, unitName) {
+  return BAR_ITEMS
+    .filter(function(item) { return chosen[item.id] === true })
+    .map(function(item) { return barSample(item.id, t, unitName) })
+    .join(" · ")
 }
 
 function stateArrow(state, online) {
