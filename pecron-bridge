@@ -130,8 +130,9 @@ def snapshot(kv, extract_soc, extract_power, model=None):
         minutes = rounded(kv.get("remain_time"))
     else:
         minutes = None
-    # Local transports report near-zero runtime on a well-charged pack.
-    if not minutes or (minutes <= 5 and (soc or 0) > 50):
+    # Local transports report near-zero runtime on a well-charged pack. A few
+    # minutes to full near the top is real, so only runtime is filtered.
+    if not minutes or (state == "discharging" and minutes <= 5 and (soc or 0) > 50):
         minutes = None
 
     return {
