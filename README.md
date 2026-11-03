@@ -60,6 +60,12 @@ as a running `pecron-monitor`, shares this limit.
 
 Each run prints one JSON object and exits non-zero on failure.
 
+## Development
+
+A symlink into `~/.config/omarchy/plugins` works for development, but the shell
+keeps the loaded QML cached, so run `omarchy restart shell` after changing
+`Panel.qml` or `Model.js`. `pecron-bridge` is picked up on its next run.
+
 ## Vendored code
 
 `vendor/pecron_monitor` holds the protocol code from pecron-monitor, MIT licensed.
