@@ -24,7 +24,8 @@
       "barItems": [
         "soc",
         "time"
-      ]
+      ],
+      "gridVoltage": "230"
     },
     "schema": [
       {
@@ -81,6 +82,23 @@
           {
             "value": "kW",
             "label": "kW"
+          }
+        ]
+      },
+      {
+        "key": "gridVoltage",
+        "type": "enum",
+        "label": "Grid voltage",
+        "description": "Mains standard, for the low and high voltage warnings in bypass.",
+        "defaultValue": "230",
+        "options": [
+          {
+            "value": "230",
+            "label": "220–230 V"
+          },
+          {
+            "value": "110",
+            "label": "110–120 V"
           }
         ]
       },
