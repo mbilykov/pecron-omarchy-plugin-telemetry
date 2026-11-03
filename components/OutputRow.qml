@@ -83,7 +83,9 @@ BorderSurface {
       visible: row.confirming
       width: parent.width
       textFormat: Text.PlainText
+      // The seconds left to click again follow the prompt.
       text: String.fromCodePoint(0xF0026) + "  " + row.station.confirmText(row.output) // alert
+        + " (" + row.station.confirmSecondsLeft + " sec)"
       color: row.warning
       font.family: row.theme.fontFamily
       font.pixelSize: Style.font.bodySmall

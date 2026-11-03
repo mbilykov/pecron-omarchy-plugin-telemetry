@@ -25,6 +25,9 @@ Item {
   property string pendingOutput: ""
   property bool pendingState: false
   property string confirmOutput: ""
+  // How long the second click is awaited, and the whole seconds left of it.
+  readonly property int confirmSeconds: 5
+  property int confirmSecondsLeft: 0
 
   readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures
   readonly property var outputs: ["ac", "dc"]
@@ -98,6 +101,7 @@ Item {
     // Cutting a live load is the one click worth a second thought.
     if (!turnOn && station.needsConfirm(output) && station.confirmOutput !== output) {
       station.confirmOutput = output
+      station.confirmSecondsLeft = station.confirmSeconds
       confirmTimer.restart()
       return
     }
@@ -112,6 +116,7 @@ Item {
   function cancelConfirm() {
     confirmTimer.stop()
     station.confirmOutput = ""
+    station.confirmSecondsLeft = 0
   }
 
   onOpenedChanged: {
@@ -151,7 +156,11 @@ Item {
 
   Timer {
     id: confirmTimer
-    interval: 5000
-    onTriggered: station.confirmOutput = ""
+    interval: 1000
+    repeat: true
+    onTriggered: {
+      station.confirmSecondsLeft -= 1
+      if (station.confirmSecondsLeft <= 0) station.cancelConfirm()
+    }
   }
 }
