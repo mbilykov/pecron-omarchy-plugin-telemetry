@@ -54,7 +54,15 @@ function age(updatedAt, now) {
 }
 
 function acDetail(t) {
-  return unit(t.ac_out_v, "V") + " · " + unit(t.ac_out_hz, "Hz")
+  var reading = unit(t.ac_out_v, "V") + " · " + unit(t.ac_out_hz, "Hz")
+  return isBypass(t) ? "bypass · " + reading : reading
+}
+
+// In UPS mode with the grid present the outlets run straight from the grid,
+// so they carry its voltage and frequency, and the station reads no output
+// power. The station flags it as ups_status_hm.
+function isBypass(t) {
+  return t.ups_on === true
 }
 
 function isNumber(value) {
