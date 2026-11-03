@@ -18,7 +18,13 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "pollSeconds": 30
+      "pollSeconds": 30,
+      "layout": "a2",
+      "powerUnit": "W",
+      "barItems": [
+        "soc",
+        "time"
+      ]
     },
     "schema": [
       {
@@ -29,6 +35,86 @@
         "max": 600,
         "step": 5,
         "defaultValue": 30
+      },
+      {
+        "key": "layout",
+        "type": "enum",
+        "label": "Panel layout",
+        "defaultValue": "a2",
+        "options": [
+          {
+            "value": "a",
+            "label": "Classic"
+          },
+          {
+            "value": "a2",
+            "label": "Battery first"
+          },
+          {
+            "value": "flow",
+            "label": "Flow"
+          },
+          {
+            "value": "rings",
+            "label": "Rings"
+          },
+          {
+            "value": "trend",
+            "label": "Trend"
+          },
+          {
+            "value": "term",
+            "label": "Terminal"
+          }
+        ]
+      },
+      {
+        "key": "powerUnit",
+        "type": "enum",
+        "label": "Power units",
+        "defaultValue": "W",
+        "options": [
+          {
+            "value": "W",
+            "label": "W"
+          },
+          {
+            "value": "kW",
+            "label": "kW"
+          }
+        ]
+      },
+      {
+        "key": "barItems",
+        "type": "multiselect",
+        "label": "Status bar",
+        "description": "Values shown in the bar, in this order. Leave empty to show only the icon.",
+        "defaultValue": [
+          "soc",
+          "time"
+        ],
+        "options": [
+          {
+            "value": "soc",
+            "label": "Battery charge"
+          },
+          {
+            "value": "time",
+            "label": "Time to full / empty"
+          },
+          {
+            "value": "power",
+            "label": "Input / output power"
+          },
+          {
+            "value": "energy",
+            "label": "Remaining energy"
+          },
+          {
+            "value": "runtime",
+            "label": "Runtime at current load"
+          }
+        ]
       }
     ]
   }
