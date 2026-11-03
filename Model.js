@@ -58,11 +58,23 @@ function acDetail(t) {
   return isBypass(t) ? "bypass · " + reading : reading
 }
 
+// The lower limit of normal mains voltage: 230 V less 10 %.
+var LOW_GRID_VOLTS = 207
+
 // In UPS mode with the grid present the outlets run straight from the grid,
 // so they carry its voltage and frequency, and the station reads no output
 // power. The station flags it as ups_status_hm.
 function isBypass(t) {
   return t.ups_on === true
+}
+
+function isLowGrid(t) {
+  return isBypass(t) && isNumber(t.ac_out_v) && t.ac_out_v > 0 && t.ac_out_v < LOW_GRID_VOLTS
+}
+
+function bypassNotice(t) {
+  if (isLowGrid(t)) return "Low grid voltage: " + t.ac_out_v + " V on the outlets"
+  return "Outlets run straight from the grid"
 }
 
 function isNumber(value) {

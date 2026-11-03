@@ -18,13 +18,19 @@ BorderSurface {
   readonly property bool hot: hasCursor || rowMouse.containsMouse
   readonly property bool confirming: station.confirmOutput === output
   readonly property color warning: theme.warning
-  readonly property bool showLoad: output === "ac" && station.isOn("ac") && station.pendingOutput === ""
-    && !confirming && Model.loadPercent(telemetry) !== null
+  // In bypass the outlets run from the grid and the station reads no load,
+  // so a note about the grid takes the load bar's place.
+  readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
+  readonly property bool lowGrid: bypass && Model.isLowGrid(telemetry)
+  readonly property bool idle: station.pendingOutput === "" && !confirming
+  readonly property bool showLoad: output === "ac" && station.isOn("ac") && idle && !bypass
+    && Model.loadPercent(telemetry) !== null
 
-  // Every row is as tall as one with its second line, the load bar or the
-  // confirm prompt, so AC and DC match and no row jumps when it changes.
+  // Every row is as tall as one with its second line, the load bar, the
+  // bypass note or the confirm prompt, so AC and DC match and no row jumps.
   implicitHeight: titleRow.implicitHeight + rowContent.spacing
-    + Math.max(loadText.implicitHeight, confirmLine.implicitHeight) + Style.space(20)
+    + Math.max(loadText.implicitHeight, confirmLine.implicitHeight, bypassLine.implicitHeight)
+    + Style.space(20)
   radius: Style.cornerRadius
   opacity: station.online ? 1 : 0.5
   color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12) : Style.controlFill(false, hot, fg, Commons.Color.accent)
@@ -57,7 +63,9 @@ BorderSurface {
 
       Text {
         anchors.baseline: rowLabel.baseline
+        // Hidden in bypass, where the station measures no output power.
         visible: row.station.online && row.station.isOn(row.output) && row.station.pendingOutput !== row.output
+          && !row.bypass
         textFormat: Text.PlainText
         text: Model.watts(row.telemetry[row.output + "_out_w"])
         color: row.fg
@@ -90,6 +98,21 @@ BorderSurface {
       font.family: row.theme.fontFamily
       font.pixelSize: Style.font.bodySmall
       font.bold: true
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: bypassLine
+      visible: row.bypass && row.idle
+      width: parent.width
+      textFormat: Text.PlainText
+      text: (row.lowGrid ? String.fromCodePoint(0xF0026) + "  " : "") // alert
+        + Model.bypassNotice(row.telemetry)
+      color: row.lowGrid ? row.warning : row.fg
+      opacity: row.lowGrid ? 1 : 0.6
+      font.family: row.theme.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: row.lowGrid
       elide: Text.ElideRight
     }
 
