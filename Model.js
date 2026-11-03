@@ -205,8 +205,9 @@ function barSample(id, t, unitName) {
     return (t.state === "charging" ? "↑ " : "↓ ") + time
   }
   if (id === "power") {
-    if (t.input_w > 0 && t.input_w >= (t.output_w || 0)) return "+" + power(t.input_w, unitName)
-    return power(t.output_w, unitName)
+    // Arrows as in the state line: up while power comes in, down going out.
+    if (t.input_w > 0 && t.input_w >= (t.output_w || 0)) return "↑ " + power(t.input_w, unitName)
+    return "↓ " + power(t.output_w, unitName)
   }
   // A car battery rather than a cell, so it doesn't read as the laptop's own.
   if (id === "energy") return String.fromCodePoint(0xF010C) + " " + energy(storedWh(t), unitName)
