@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Local-network bridge between the Omarchy widget and a Pecron power station.
+
+    pecron-bridge [--monitor-dir DIR] status
+    pecron-bridge [--monitor-dir DIR] set {ac|dc} {on|off}
+
+Protocol code and credentials stay in a pecron-monitor checkout: this script
+re-executes itself under that checkout's virtualenv and reads its config.yaml.
+Every invocation prints exactly one JSON object on stdout, success or failure.
+"""
+
+import argparse
+import fcntl
+import json
+import logging
+import os
+import sys
+import time
+
+DEFAULT_MONITOR_DIR = "~/Work/pecron-monitor"
+# The read loop waits this long for one more packet, so it sets the poll
+# latency. The F3000LFP sends its whole snapshot at once.
+PACKET_TIMEOUT = 1.0
+CONNECT_TIMEOUT = 4.0
+# The station refuses the handshake after a few sessions in a row and recovers
+# within seconds, so retries are spaced well apart. Measured on an F3000LFP:
+# sessions 12 s apart all succeed, 1-3 s apart most are refused after the third.
+RETRY_DELAY = 5.0
+READ_ATTEMPTS = 3
+# A click often lands right after a poll, so a write outlasts a refusal streak.
+WRITE_ATTEMPTS = 8
+CONFIRM_ATTEMPTS = 6
+CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+
+
+class BridgeError(Exception):
+    pass
+
+
+def number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def rounded(value, digits=0):
+    parsed = number(value)
+    if parsed is None:
+        return None
+    return int(round(parsed)) if digits == 0 else round(parsed, digits)
+
+
+def nested(kv, group, key):
+    values = kv.get(group)
+    return values.get(key) if isinstance(values, dict) else None
+
+
+def attached_packs(kv):
+    """Expansion packs; slots report status 4 when empty."""
+    packs = []
+    for pack in kv.get("charging_pack_data_jdb") or []:
+        if not isinstance(pack, dict) or number(pack.get("charging_pack_status")) in (None, 4):
+            continue
+        packs.append(
+            {
+                "soc": rounded(pack.get("charging_pack_battery")),
+                "voltage": rounded(pack.get("charging_pack_voltage"), 1),
+            }
+        )
+    return packs
+
+
+def snapshot(kv, extract_soc, extract_power):
+    """Turn a raw telemetry dict into the flat shape the widget renders."""
+    soc = extract_soc(kv)
+    voltage = number(nested(kv, "host_packet_data_jdb", "host_packet_voltage"))
+    current = number(nested(kv, "host_packet_data_jdb", "host_packet_current"))
+    input_w = extract_power(kv, "total_input_power", "ac_input_power", "dc_input_power") or 0
+    output_w = extract_power(kv, "total_output_power", "ac_output_power", "dc_output_power") or 0
+
+    if input_w > output_w:
+        state = "charging"
+        minutes = rounded(kv.get("remain_charging_time"))
+    elif output_w > input_w:
+        state = "discharging"
+        minutes = rounded(kv.get("remain_time"))
+    else:
+        state = "idle"
+        minutes = None
+    # Local transports report near-zero runtime on a well-charged pack.
+    if not minutes or (minutes <= 5 and (soc or 0) > 50):
+        minutes = None
+
+    return {
+        "soc": soc,
+        "state": state,
+        "minutes": minutes,
+        "voltage": rounded(voltage, 1),
+        "current": rounded(current, 1),
+        "temperature": rounded(nested(kv, "host_packet_data_jdb", "host_packet_temp")),
+        "input_w": input_w,
+        "output_w": output_w,
+        "ac_in_w": rounded(nested(kv, "ac_data_input_hm", "ac_power")) or 0,
+        "dc_in_w": rounded(nested(kv, "dc_data_input_hm", "dc_input_power")) or 0,
+        "ac_out_w": rounded(nested(kv, "ac_data_output_hm", "ac_output_power")) or 0,
+        "dc_out_w": rounded(nested(kv, "dc_data_output_hm", "dc_output_power")) or 0,
+        "ac_out_v": rounded(nested(kv, "ac_data_output_hm", "ac_output_voltage")) or 0,
+        "ac_out_hz": rounded(nested(kv, "ac_data_output_hm", "ac_output_hz")) or 0,
+        "ac_on": bool(kv.get("ac_switch_hm")),
+        "dc_on": bool(kv.get("dc_switch_hm")),
+        "ups_on": bool(kv.get("ups_status_hm")),
+        "packs": attached_packs(kv),
+    }
+
+
+def enter_monitor_venv(monitor_dir):
+    python = os.path.join(monitor_dir, ".venv", "bin", "python")
+    if not os.path.exists(python):
+        raise BridgeError(f"pecron-monitor virtualenv not found at {python}")
+    if os.path.realpath(sys.prefix) != os.path.realpath(os.path.join(monitor_dir, ".venv")):
+        os.execv(python, [python, os.path.abspath(__file__), *sys.argv[1:]])
+
+
+class Station:
+    """One configured device, opened with a fresh session for every exchange."""
+
+    def __init__(self, monitor_dir):
+        sys.path.insert(0, monitor_dir)
+        import yaml
+        from local_transport import LocalTransport
+        from monitor_data import extract_power, extract_soc
+
+        config_path = os.path.join(monitor_dir, "config.yaml")
+        try:
+            with open(config_path, encoding="utf-8") as handle:
+                devices = (yaml.safe_load(handle) or {}).get("devices") or []
+        except OSError as error:
+            raise BridgeError(f"cannot read {config_path}: {error.strerror}") from error
+        if not devices:
+            raise BridgeError(f"no devices in {config_path}")
+
+        device = devices[0]
+        missing = [key for key in ("lan_ip", "auth_key", "tsl_cache") if not device.get(key)]
+        if missing:
+            raise BridgeError(f"{config_path} is missing {', '.join(missing)}; run --setup")
+
+        self.name = device.get("name") or device.get("device_key") or "Pecron"
+        self.controls = device["tsl_cache"]
+        self.extract_power = extract_power
+        self.extract_soc = extract_soc
+        self.transport = LocalTransport(
+            device["lan_ip"],
+            device["auth_key"],
+            timeout=CONNECT_TIMEOUT,
+            device_key=device.get("device_key"),
+            controls=self.controls,
+            multi_packet_timeout=PACKET_TIMEOUT,
+        )
+
+    def read(self, attempts=READ_ATTEMPTS):
+        """Return a complete reading, or None when the device did not answer."""
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(RETRY_DELAY)
+            if not self.transport.connect():
+                continue
+            try:
+                kv = self.transport.read_status()
+            finally:
+                self.transport.disconnect()
+            if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
+                return snapshot(kv, self.extract_soc, self.extract_power)
+        return None
+
+    def write(self, code, on):
+        control = self.controls.get(code)
+        if not control or "W" not in str(control.get("access", "")).upper():
+            raise BridgeError(f"{code} is not writable on this device")
+        for attempt in range(WRITE_ATTEMPTS):
+            if attempt:
+                time.sleep(RETRY_DELAY)
+            if not self.transport.connect():
+                continue
+            try:
+                # Confirmation comes from the full reading in apply(), which
+                # also refreshes the widget. Repeating a write is harmless.
+                if self.transport.send_control(control["id"], on, "BOOL", verify=False):
+                    return
+            finally:
+                self.transport.disconnect()
+        raise BridgeError("station unreachable, command not sent")
+
+    def status(self):
+        reading = self.read()
+        if reading is None:
+            raise BridgeError("station unreachable")
+        return {"ok": True, "name": self.name, **reading}
+
+    def apply(self, output, on):
+        self.write(CONTROLS[output], on)
+        word = "on" if on else "off"
+        reading = None
+        for _ in range(CONFIRM_ATTEMPTS):
+            time.sleep(RETRY_DELAY)
+            reading = self.read(attempts=1) or reading
+            if reading is not None and reading[f"{output}_on"] == on:
+                return {"ok": True, "name": self.name, **reading}
+        if reading is None:
+            # The write may well have landed; the station just stopped talking.
+            return {"ok": False, "error": f"{output.upper()} {word} sent but not confirmed"}
+        error = f"{output.upper()} did not switch {word}"
+        return {"ok": False, "error": error, "name": self.name, **reading}
+
+
+def session_lock():
+    """Serialize bridge runs: a click can land while a poll holds the session."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    handle = open(os.path.join(runtime, f"pecron-bridge-{os.getuid()}.lock"), "w")
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
+def run(args):
+    monitor_dir = os.path.abspath(os.path.expanduser(args.monitor_dir))
+    enter_monitor_venv(monitor_dir)
+    logging.disable(logging.CRITICAL)
+    station = Station(monitor_dir)
+    with session_lock():
+        if args.command == "set":
+            return station.apply(args.output, args.state == "on")
+        return station.status()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Pecron local bridge")
+    parser.add_argument("--monitor-dir", default=DEFAULT_MONITOR_DIR)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    setter = commands.add_parser("set")
+    setter.add_argument("output", choices=sorted(CONTROLS))
+    setter.add_argument("state", choices=("on", "off"))
+    args = parser.parse_args()
+
+    try:
+        result = run(args)
+    except BridgeError as error:
+        result = {"ok": False, "error": str(error)}
+    except Exception as error:  # The widget has only this one channel for errors.
+        result = {"ok": False, "error": f"{type(error).__name__}: {error}"}
+    print(json.dumps(result), flush=True)
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
