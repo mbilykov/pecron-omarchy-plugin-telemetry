@@ -610,7 +610,9 @@ Panel {
     readonly property bool showLoad: isAc && root.isOn("ac") && root.pendingOutput === "" && root.confirmOutput !== "ac"
       && Model.loadPercent(root.telemetry) !== null
 
-    implicitHeight: rowContent.implicitHeight + Style.space(20)
+    // Every row is as tall as one with the load bar, so AC and DC match and
+    // the AC row keeps its size when the bar hides.
+    implicitHeight: titleRow.implicitHeight + rowContent.spacing + loadText.implicitHeight + Style.space(20)
     radius: Style.cornerRadius
     opacity: root.online ? 1 : 0.5
     color: Style.controlFill(false, hot, root.fg, Commons.Color.accent)
@@ -628,6 +630,7 @@ Panel {
       spacing: Style.space(6)
 
       Row {
+        id: titleRow
         spacing: Style.space(10)
 
         Text {
