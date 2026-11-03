@@ -1,12 +1,13 @@
 #!/usr/bin/python3
 """Local-network bridge between the Omarchy widget and a Pecron power station.
 
-    pecron-bridge [--monitor-dir DIR] status
-    pecron-bridge [--monitor-dir DIR] set {ac|dc} {on|off}
+    pecron-bridge [--config FILE] status
+    pecron-bridge [--config FILE] set {ac|dc} {on|off}
+    pecron-bridge [--config FILE] import-config SOURCE
 
-Protocol code is vendored under vendor/pecron_monitor. Credentials stay in a
-pecron-monitor checkout, whose config.yaml this script reads.
-Every invocation prints exactly one JSON object on stdout, success or failure.
+Protocol code is vendored under vendor/pecron_monitor. import-config copies the
+fields this bridge needs out of a pecron-monitor config.yaml, leaving the cloud
+password behind. Every invocation prints exactly one JSON object on stdout, success or failure.
 """
 
 import argparse
@@ -20,7 +21,13 @@ import time
 VENDOR_DIR = os.path.join(
     os.path.dirname(os.path.realpath(__file__)), "vendor", "pecron_monitor"
 )
-DEFAULT_MONITOR_DIR = "~/Work/pecron-monitor"
+DEFAULT_CONFIG = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+    "pecron",
+    "config.yaml",
+)
+REQUIRED_FIELDS = ("lan_ip", "auth_key", "tsl_cache")
+OPTIONAL_FIELDS = ("name", "device_key")
 # The read loop waits this long for one more packet, so it sets the poll
 # latency. The F3000LFP sends its whole snapshot at once.
 PACKET_TIMEOUT = 1.0
@@ -117,34 +124,64 @@ def snapshot(kv, extract_soc, extract_power):
     }
 
 
+def missing_module(error):
+    return BridgeError(
+        f"missing Python module {error.name}; install python-pycryptodome and python-yaml"
+    )
+
+
+def load_yaml():
+    try:
+        import yaml
+    except ImportError as error:
+        raise missing_module(error) from error
+    return yaml
+
+
+def read_yaml(yaml, path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return yaml.safe_load(handle) or {}
+    except OSError as error:
+        raise BridgeError(f"cannot read {path}: {error.strerror}") from error
+
+
+def import_config(source, target):
+    """Copy the first device's local-access fields into a private config file."""
+    yaml = load_yaml()
+    devices = read_yaml(yaml, source).get("devices") or []
+    if not devices:
+        raise BridgeError(f"no devices in {source}")
+    device = devices[0]
+    missing = [key for key in REQUIRED_FIELDS if not device.get(key)]
+    if missing:
+        raise BridgeError(f"{source} is missing {', '.join(missing)}; run --setup there")
+
+    config = {key: device[key] for key in OPTIONAL_FIELDS + REQUIRED_FIELDS if key in device}
+    os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        yaml.safe_dump(config, handle, sort_keys=False)
+    return {"ok": True, "config": target}
+
+
 class Station:
     """One configured device, opened with a fresh session for every exchange."""
 
-    def __init__(self, monitor_dir):
+    def __init__(self, config_path):
+        yaml = load_yaml()
         sys.path.insert(0, VENDOR_DIR)
         try:
-            import yaml
             from local_transport import LocalTransport
             from monitor_data import extract_power, extract_soc
         except ImportError as error:
-            raise BridgeError(
-                f"missing Python module {error.name}; "
-                "install python-pycryptodome and python-yaml"
-            ) from error
+            raise missing_module(error) from error
 
-        config_path = os.path.join(monitor_dir, "config.yaml")
-        try:
-            with open(config_path, encoding="utf-8") as handle:
-                devices = (yaml.safe_load(handle) or {}).get("devices") or []
-        except OSError as error:
-            raise BridgeError(f"cannot read {config_path}: {error.strerror}") from error
-        if not devices:
-            raise BridgeError(f"no devices in {config_path}")
-
-        device = devices[0]
-        missing = [key for key in ("lan_ip", "auth_key", "tsl_cache") if not device.get(key)]
+        device = read_yaml(yaml, config_path)
+        missing = [key for key in REQUIRED_FIELDS if not device.get(key)]
         if missing:
-            raise BridgeError(f"{config_path} is missing {', '.join(missing)}; run --setup")
+            raise BridgeError(f"{config_path} is missing {', '.join(missing)}")
 
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
@@ -223,9 +260,11 @@ def session_lock():
 
 
 def run(args):
-    monitor_dir = os.path.abspath(os.path.expanduser(args.monitor_dir))
+    config = os.path.abspath(os.path.expanduser(args.config))
+    if args.command == "import-config":
+        return import_config(os.path.expanduser(args.source), config)
     logging.disable(logging.CRITICAL)
-    station = Station(monitor_dir)
+    station = Station(config)
     with session_lock():
         if args.command == "set":
             return station.apply(args.output, args.state == "on")
@@ -234,12 +273,14 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Pecron local bridge")
-    parser.add_argument("--monitor-dir", default=DEFAULT_MONITOR_DIR)
+    parser.add_argument("--config", default=DEFAULT_CONFIG)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     setter = commands.add_parser("set")
     setter.add_argument("output", choices=sorted(CONTROLS))
     setter.add_argument("state", choices=("on", "off"))
+    importer = commands.add_parser("import-config")
+    importer.add_argument("source")
     args = parser.parse_args()
 
     try:

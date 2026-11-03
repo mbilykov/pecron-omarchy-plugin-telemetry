@@ -13,7 +13,6 @@ Panel {
   // A single missed session is routine: the station refuses bursts of them.
   readonly property int offlineAfterFailures: 2
   readonly property string bridgePath: Qt.resolvedUrl("pecron-bridge").toString().replace("file://", "")
-  readonly property string monitorPath: String(setting("monitorPath", "~/Work/pecron-monitor"))
   readonly property int pollSeconds: Math.max(15, Number(setting("pollSeconds", 30)) || 30)
 
   property var telemetry: ({})
@@ -32,7 +31,7 @@ Panel {
     ? Math.max(0, Math.min(1, telemetry.soc / 100)) : 0
 
   function bridgeCommand(args) {
-    return [root.bridgePath, "--monitor-dir", root.monitorPath].concat(args)
+    return [root.bridgePath].concat(args)
   }
 
   function refresh() {
