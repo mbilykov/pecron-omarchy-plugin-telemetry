@@ -1,0 +1,120 @@
+# Telemetry fields
+
+Everything the plugin can read from the station over local Wi-Fi, the settings
+it exposes, and the values we can compute from them. The field list comes from
+the station's TSL (`tsl_cache` in `~/.config/pecron/config.yaml`). The sample
+values are from one full read of an F3000LFP on 2026-11-03: 83 % charge, AC on,
+a load of about 10 W.
+
+The bridge's `status` command currently passes on only part of this. See
+`snapshot()` in `pecron-bridge`.
+
+## Read from the station
+
+| Value | Field | Sample | Description |
+|-------|-------|--------|-------------|
+| Charge | `battery_percentage` | 83 | Station charge, %. |
+| Runtime left | `remain_time` | 4080 | Minutes on battery at the actual drain. See [Notes](#notes). |
+| Time to full | `remain_charging_time` | 0 | Minutes until full while charging. |
+| Total input | `total_input_power` | 0 | All input power, W. |
+| Total output | `total_output_power` | 0 | All output power, W. Reads 0 for small loads. |
+| AC input | `ac_data_input_hm.ac_power` | 0 | Grid input power, W. |
+| DC/PV input | `dc_data_input_hm.dc_input_power` | 0 | Solar or car input power, W. |
+| AC output | `ac_data_output_hm.ac_output_power` | 0 | Power drawn from the AC outlets, W. |
+| AC voltage | `ac_data_output_hm.ac_output_voltage` | 229 | Voltage at the outlets, V. |
+| AC frequency | `ac_data_output_hm.ac_output_hz` | 49 | Frequency at the outlets, Hz. |
+| AC power factor | `ac_data_output_hm.ac_output_pf` | 0 | Power factor of the load. 0 at no load; scale (0–1 or %) not yet confirmed. |
+| DC output | `dc_data_output_hm.dc_output_power` | 0 | Power drawn from USB and 12 V, W. |
+| Main pack charge | `host_packet_data_jdb.host_packet_electric_percentage` | 83 | Built-in battery charge, %. |
+| Pack voltage | `host_packet_data_jdb.host_packet_voltage` | 53.08 | V. |
+| Pack current | `host_packet_data_jdb.host_packet_current` | −0.74 | A. Negative means discharging. |
+| Pack temperature | `host_packet_data_jdb.host_packet_temp` | 26 | °C. |
+| Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). |
+| Extra packs | `charging_pack_data_jdb[0..5]` | 6 empty slots | Per slot: number, status (4 = not connected), V, A, °C, %. |
+| Extra pack connected | `add_bat_status_hm` | false | Flag. |
+| Device status | `device_status_hm` | 0 | Status code. The known labels are for the E3800 and don't fit the F3000 (0 = "Shut Down" while AC is on). |
+| UPS | `ups_status_hm` | false | Whether UPS mode is active. |
+| AC on | `ac_switch_hm` | true | AC output state. Writable. |
+| DC on | `dc_switch_hm` | false | DC output state. Writable. |
+| PV, this session | `solar_panel_power_generation` | 0 | Solar energy in the current session, probably kWh. |
+| PV, lifetime | `total_energy` | 0 | Solar energy, all time. |
+| AC charge, this session | `ac_charge_energy` | 0 | Energy charged from the grid in the current session. |
+| AC charge, lifetime | `total_ac_charge_energy` | 8.37 | Energy charged from the grid, all time. |
+| AC output, this session | `ac_output_energy` | 0.065 | Energy delivered through AC in the current session. |
+| AC output, lifetime | `total_ac_output_energy` | 1.535 | Energy delivered through AC, all time. |
+| DC output, this session | `dc_output_energy` | 0 | Energy delivered through DC in the current session. |
+| DC output, lifetime | `total_dc_output_energy` | 0 | Energy delivered through DC, all time. |
+
+Declared in the TSL but missing from the read:
+
+- `FAULT_ALARM_ENUM`: a fault code, probably sent only when there is a fault.
+- `device_manual`: a link to the user manual.
+
+## Station settings
+
+All of these are marked writable (RW) in the TSL. The plugin writes only the AC
+and DC switches today.
+
+| Value | Field | Type | Sample | Description |
+|-------|-------|------|--------|-------------|
+| ECO | `eco_onoff_us` (84) | BOOL | false | Turns outputs off when nothing is drawing power. |
+| Buzzer | `beep_voice_us` (87) | BOOL | true | Beeps. |
+| Anti-misoperation | `false_touch_us` (86) | BOOL | true | Guards against accidental button presses. |
+| Auto dim | `auto_light_flag_as` (43) | BOOL | true | Dims the screen when idle. |
+| AC charging speed | `ac_charging_power_ios` (89) | ENUM | 4 | Charging speed level. Values not mapped. |
+| Key brightness | `key_light_us` (88) | ENUM | 1 | Button backlight level. Values not mapped. |
+| Device timeout | `device_standy_times_as` (90) | ENUM | 0 | When the station turns itself off. Values not mapped. |
+| Power statistics display | `screen_power_statistics_mode_us` (85) | ENUM | 2 | What the station's screen shows. Values not mapped. |
+| High-frequency reporting | `high_frequency_reporting` (100) | ENUM | 0 | Cloud reporting rate. Not useful locally. |
+
+The vendored ENUM labels are for the E3800, where the AC charging speed has
+id 50 instead of 89. Don't write an ENUM until its values are mapped. To map
+them, change the setting in the Pecron app and read the value back.
+
+## Computed
+
+| Value | From | Description |
+|-------|------|-------------|
+| Rated capacity | model table: 3072 Wh | Not reported by the station. `BATTERY_CAPACITY_WH` in `vendor/pecron_monitor/constants.py`. |
+| Rated output | model table: 3000 W | Not reported by the station, and not in the vendored code yet. |
+| Energy stored | charge × capacity | Wh left (sample: about 2550 Wh). |
+| Energy to full | (100 − charge) × capacity | Wh missing until full. |
+| Battery power | pack V × pack A | W into or out of the pack (sample: about −39 W). The most reliable sign of charging or discharging. |
+| State | sign of battery power | Charging, discharging or idle. See [Notes](#notes). |
+| Time, in context | `remain_time` or `remain_charging_time` by state | Already in the bridge. |
+| Empty at / full at | now + minutes | Clock time, such as "≈ 14:36". |
+| Self-consumption | battery power + input − output | Inverter and station overhead (sample: about 29 W with AC on). Noisy, because the readings are not taken at the same instant. |
+| Inverter efficiency | output / (output + self-consumption) | Meaningful only under real load. |
+| Net power | input − output | Net power, W. |
+| Load | AC output / rated output | How loaded the inverter is, %. |
+| AC apparent power | AC output / power factor | VA, once the power factor's scale is confirmed. |
+| AC current | AC output / AC voltage | A at the outlets. |
+| Packs connected | slots whose status is not 4 | Already in the bridge (`packs`). |
+| Total charge with extra packs | sum over packs | Needs the extra packs' capacities from a table. |
+| Own runtime estimate | energy stored / battery power | Cross-check for `remain_time`. |
+| Energy balance | session and lifetime counters | Totals, and charged minus delivered. |
+| Lifetime losses | lifetime charged − lifetime delivered − change in stored energy | Rough. |
+| History and forecast | samples saved on every poll | Charts, "AC IN lost 1m ago", forecast to 0 %. Needs our own storage, because the station keeps no history. |
+| Data age, offline | time of the last good poll | Already in the widget. |
+
+## Notes
+
+**Small loads read as 0 W, but `remain_time` still counts them.** In the sample,
+a load of about 10 W showed as 0 W of output. Yet `remain_time` was 4080 min
+(68 h), and 2550 Wh / 68 h ≈ 37.5 W, which matches the pack's V × A of about
+39 W. So the station computes runtime from the actual pack drain, which includes
+about 29 W of inverter idle draw, not from the output reading.
+
+**Known bridge issue.** `snapshot()` in `pecron-bridge` decides the state by
+comparing input with output. When both read 0 it reports `idle` and drops the
+runtime, even though the pack is discharging. Deriving the state from the sign
+of the pack current, with a small dead band, would show "discharging · 68 h"
+instead.
+
+**Still to confirm on the F3000:**
+
+- the unit of the energy counters (probably kWh);
+- what counts as a "session" for the session counters;
+- the labels for `device_status_hm` and `host_packet_status`;
+- the scale of `ac_output_pf`;
+- the ENUM values in [Station settings](#station-settings).
