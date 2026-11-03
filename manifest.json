@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "michael.pecron",
+  "name": "Pecron",
+  "version": "0.1.0",
+  "author": "michael",
+  "description": "Pecron power station telemetry and AC/DC output control over the local network",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Pecron",
+    "description": "Pecron power station telemetry and AC/DC output control",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "pollSeconds": 30,
+      "monitorPath": "~/Work/pecron-monitor"
+    },
+    "schema": [
+      {
+        "key": "pollSeconds",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 15,
+        "max": 600,
+        "step": 5,
+        "defaultValue": 30
+      },
+      {
+        "key": "monitorPath",
+        "type": "string",
+        "label": "pecron-monitor directory"
+      }
+    ]
+  }
+}
