@@ -58,9 +58,6 @@ function acDetail(t) {
   return isBypass(t) ? "bypass · " + reading : reading
 }
 
-// The lower limit of normal mains voltage: 230 V less 10 %.
-var LOW_GRID_VOLTS = 207
-
 // In UPS mode with the grid present the outlets run straight from the grid,
 // so they carry its voltage and frequency, and the station reads no output
 // power. The station flags it as ups_status_hm.
@@ -68,12 +65,39 @@ function isBypass(t) {
   return t.ups_on === true
 }
 
-function isLowGrid(t) {
-  return isBypass(t) && isNumber(t.ac_out_v) && t.ac_out_v > 0 && t.ac_out_v < LOW_GRID_VOLTS
+// Mains standards the widget knows, with the band of normal voltage: the
+// nominal ±10 % for 230 V (EN 50160), and 110 V less 10 % up to 127 V for
+// North American and Japanese mains.
+var GRIDS = [
+  { id: "230", name: "220–230 V", low: 207, high: 253 },
+  { id: "110", name: "110–120 V", low: 99, high: 127 }
+]
+var DEFAULT_GRID = "230"
+
+function gridSetting(value) {
+  for (var i = 0; i < GRIDS.length; i++) if (GRIDS[i].id === String(value)) return GRIDS[i].id
+  return DEFAULT_GRID
 }
 
-function bypassNotice(t) {
-  if (isLowGrid(t)) return "Low grid voltage: " + t.ac_out_v + " V on the outlets"
+function gridLimits(gridId) {
+  var id = gridSetting(gridId)
+  for (var i = 0; i < GRIDS.length; i++) if (GRIDS[i].id === id) return GRIDS[i]
+  return GRIDS[0]
+}
+
+// "low", "high" or "" for the voltage the grid puts on the outlets in bypass.
+function gridFault(t, gridId) {
+  if (!isBypass(t) || !isNumber(t.ac_out_v) || t.ac_out_v <= 0) return ""
+  var limits = gridLimits(gridId)
+  if (t.ac_out_v < limits.low) return "low"
+  if (t.ac_out_v > limits.high) return "high"
+  return ""
+}
+
+function bypassNotice(t, gridId) {
+  var fault = gridFault(t, gridId)
+  if (fault === "low") return "Low grid voltage: " + t.ac_out_v + " V on the outlets"
+  if (fault === "high") return "High grid voltage: " + t.ac_out_v + " V on the outlets"
   return "Outlets run straight from the grid"
 }
 

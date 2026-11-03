@@ -12,6 +12,8 @@ Column {
   required property var station
   // Index into station.outputs of the row under the keyboard cursor, or -1.
   property int cursorIndex: -1
+  // Mains standard from the settings.
+  property string grid: Model.DEFAULT_GRID
   signal settingsRequested()
 
   readonly property var telemetry: station.telemetry
@@ -300,6 +302,7 @@ Column {
         station: page.station
         width: parent.width
         output: modelData
+        grid: page.grid
         hasCursor: page.cursorIndex === index
       }
     }

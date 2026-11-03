@@ -110,6 +110,7 @@ Panel {
         visible: !root.settingsOpen
         theme: widgetTheme
         station: stationState
+        grid: widgetPrefs.grid
         cursorIndex: root.cursorIndex
         onSettingsRequested: root.settingsOpen = true
       }

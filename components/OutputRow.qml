@@ -12,6 +12,8 @@ BorderSurface {
   required property var station
   property string output: ""
   property bool hasCursor: false
+  // Mains standard from the settings, for the bypass voltage warning.
+  property string grid: Model.DEFAULT_GRID
 
   readonly property color fg: theme.foreground
   readonly property var telemetry: station.telemetry
@@ -21,7 +23,7 @@ BorderSurface {
   // In bypass the outlets run from the grid and the station reads no load,
   // so a note about the grid takes the load bar's place.
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
-  readonly property bool lowGrid: bypass && Model.isLowGrid(telemetry)
+  readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
   readonly property bool idle: station.pendingOutput === "" && !confirming
   readonly property bool showLoad: output === "ac" && station.isOn("ac") && idle && !bypass
     && Model.loadPercent(telemetry) !== null
@@ -106,13 +108,13 @@ BorderSurface {
       visible: row.bypass && row.idle
       width: parent.width
       textFormat: Text.PlainText
-      text: (row.lowGrid ? String.fromCodePoint(0xF0026) + "  " : "") // alert
-        + Model.bypassNotice(row.telemetry)
-      color: row.lowGrid ? row.warning : row.fg
-      opacity: row.lowGrid ? 1 : 0.6
+      text: (row.gridFault ? String.fromCodePoint(0xF0026) + "  " : "") // alert
+        + Model.bypassNotice(row.telemetry, row.grid)
+      color: row.gridFault ? row.warning : row.fg
+      opacity: row.gridFault ? 1 : 0.6
       font.family: row.theme.fontFamily
       font.pixelSize: Style.font.bodySmall
-      font.bold: row.lowGrid
+      font.bold: row.gridFault
       elide: Text.ElideRight
     }
 

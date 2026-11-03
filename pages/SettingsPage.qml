@@ -138,6 +138,51 @@ Column {
 
   Box {
     theme: page.theme
+    title: "GRID"
+    width: parent.width
+
+    Item {
+      width: parent.width
+      implicitHeight: gridRow.implicitHeight
+
+      Text {
+        anchors.left: parent.left
+        anchors.right: gridRow.left
+        anchors.rightMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        readonly property var limits: Model.gridLimits(page.prefs.grid)
+        text: "normal " + limits.low + "–" + limits.high + " V"
+        color: page.fg
+        opacity: 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideRight
+      }
+
+      Row {
+        id: gridRow
+        anchors.right: parent.right
+
+        Repeater {
+          model: Model.GRIDS
+
+          Choice {
+            required property var modelData
+            theme: page.theme
+            width: Style.space(96)
+            name: modelData.name
+            centered: true
+            selected: page.prefs.grid === modelData.id
+            onPicked: page.prefs.save({ gridVoltage: modelData.id })
+          }
+        }
+      }
+    }
+  }
+
+  Box {
+    theme: page.theme
     title: "STATUS BAR"
     width: parent.width
 

@@ -13,6 +13,7 @@ QtObject {
   // Recorded only for now, as A2 is the one layout there is.
   readonly property string layout: Model.layoutSetting(host.setting("layout", Model.DEFAULT_LAYOUT))
   readonly property string powerUnit: Model.unitSetting(host.setting("powerUnit", "W"))
+  readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
   readonly property var barItems: Model.barChoice(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
 
   // Applied locally first so the panel redraws on the click itself; the
