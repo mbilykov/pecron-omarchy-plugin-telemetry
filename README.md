@@ -68,11 +68,16 @@ only for a new key.
   reads small loads as 0 W. DC asks for one only when it is carrying a load.
 - `omarchy-shell michael.pecron toggle` toggles the panel from a keybinding.
 
-Settings, in the widget's entry in `~/.config/omarchy/shell.json`:
+Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
+`pollSeconds` can be changed from the cog on the panel:
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `pollSeconds` | `30` | Refresh interval, minimum 15. The open panel refreshes every 15 s. |
+| `layout` | `"a2"` | Panel layout. Only `a2`, Battery first, exists so far. |
+| `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
+| `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
+| `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`. An empty list leaves the icon. |
 
 The widget shows Offline after two failed polls in a row, usually within about
 a minute. Until then the bar and panel keep showing the last reading; after that
