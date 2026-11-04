@@ -5,16 +5,31 @@
     pecron-bridge [--config FILE] set {ac|dc} {on|off}
     pecron-bridge [--config FILE] import-config SOURCE
     pecron-bridge [--config FILE] migrate-secrets
+    pecron-bridge [--config FILE] setup < REQUEST
+    pecron-bridge [--config FILE] forget
 
 Protocol code is vendored under vendor/pecron_monitor. import-config copies the
 fields this bridge needs out of a pecron-monitor config.yaml, leaving the cloud
 password behind, and puts the station's auth_key in the secret store.
-migrate-secrets moves an auth_key left in config.yaml into the store. Every
-invocation prints exactly one JSON object on stdout, success or failure.
+migrate-secrets moves an auth_key left in config.yaml into the store.
+
+setup connects a station from the panel in steps, each one JSON line on stdin,
+so the password never becomes a process argument:
+
+    {"step": "login", "email": ..., "password": ..., "region": "na"|"eu"|"cn"}
+    {"step": "find", "device_key": ...}
+    {"step": "connect", "device_key": ..., "product_key": ..., "name": ...,
+     "lan_ip": ..., "force": false}
+
+login keeps only the cloud session, in the secret store, for the later steps;
+connect drops it again. forget removes the config and every stored secret.
+
+Every invocation prints exactly one JSON object on stdout, success or failure.
 """
 
 import argparse
 import fcntl
+import ipaddress
 import json
 import logging
 import os
@@ -23,6 +38,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 
 VENDOR_DIR = os.path.join(
     os.path.dirname(os.path.realpath(__file__)), "vendor", "pecron_monitor"
@@ -38,6 +55,12 @@ SECRET_FIELDS = ("auth_key",)
 # A secret-store helper that hangs, for example on a prompt, must not stall
 # the poll.
 STORE_TIMEOUT = 10.0
+# The cloud session between setup steps is filed under this name, apart from
+# any station.
+SESSION_OWNER = "account"
+SESSION_KIND = "session"
+# Requests in flight while matching a device key against the product catalog.
+CATALOG_WORKERS = 8
 # The read loop waits this long for one more packet, so it sets the poll
 # latency. The F3000LFP sends its whole snapshot at once.
 PACKET_TIMEOUT = 1.0
@@ -70,6 +93,19 @@ MIN_ESTIMATE_DRAIN_W = 0.5
 
 class BridgeError(Exception):
     pass
+
+
+class NotConfigured(BridgeError):
+    """No station yet. Reaches the widget as "configured": false."""
+
+
+class SetupError(BridgeError):
+    """A setup step failed. kind is "login", "network", "session", "devices",
+    "unreachable" or "input", and reaches the widget as the "setup" field."""
+
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
 
 
 class StoreError(BridgeError):
@@ -145,6 +181,11 @@ class SecretService:
         if code != 0:
             raise StoreError("unavailable", "secret-tool could not store the secret")
 
+    def delete(self, device, kind):
+        if self.locked():
+            raise StoreError("locked", "keyring is locked; unlock it and try again")
+        helper(["secret-tool", "clear", *self.attributes(device, kind)])
+
 
 class SystemdCreds:
     """Files encrypted by systemd-creds --user, tied to this machine."""
@@ -193,6 +234,12 @@ class SystemdCreds:
             raise StoreError("unavailable", "systemd-creds could not encrypt the secret")
         os.chmod(staging, 0o600)
         os.replace(staging, path)
+
+    def delete(self, device, kind):
+        try:
+            os.unlink(self.path(device, kind))
+        except FileNotFoundError:
+            pass
 
 
 def stores(config_path):
@@ -450,24 +497,36 @@ def read_auth_key(config_path, device):
     return auth_key
 
 
-class Station:
-    """One configured device, opened with a fresh session for every exchange."""
-
-    def __init__(self, config_path):
-        yaml = load_yaml()
+def vendored(*names):
+    """Import modules from vendor/pecron_monitor."""
+    if VENDOR_DIR not in sys.path:
         sys.path.insert(0, VENDOR_DIR)
-        try:
-            from local_transport import LocalTransport
-            from constants import BATTERY_CAPACITY_WH
-            from monitor_data import extract_power, extract_soc
-        except ImportError as error:
-            raise missing_module(error) from error
+    try:
+        return [__import__(name) for name in names]
+    except ImportError as error:
+        raise missing_module(error) from error
 
-        device = read_yaml(yaml, config_path)
+
+class Station:
+    """One device, opened with a fresh session for every exchange."""
+
+    @classmethod
+    def from_config(cls, config_path):
+        if not os.path.exists(config_path):
+            raise NotConfigured("no station connected yet")
+        device = read_yaml(load_yaml(), config_path)
         missing = [key for key in REQUIRED_FIELDS if not device.get(key)]
         if missing:
             raise BridgeError(f"{config_path} is missing {', '.join(missing)}")
-        auth_key = read_auth_key(config_path, device)
+        return cls(device, read_auth_key(config_path, device))
+
+    def __init__(self, device, auth_key):
+        local_transport, constants, monitor_data = vendored(
+            "local_transport", "constants", "monitor_data"
+        )
+        LocalTransport = local_transport.LocalTransport
+        BATTERY_CAPACITY_WH = constants.BATTERY_CAPACITY_WH
+        extract_power, extract_soc = monitor_data.extract_power, monitor_data.extract_soc
 
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
@@ -542,6 +601,179 @@ class Station:
         return {"ok": False, "error": error, "name": self.name, **reading}
 
 
+def text_field(request, key):
+    value = request.get(key)
+    return value.strip() if isinstance(value, str) else ""
+
+
+def cloud_call(function, *args):
+    """Call the cloud API, turning a network failure into a setup error."""
+    try:
+        return function(*args)
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        raise SetupError("network", "cannot reach the Pecron cloud; check the internet connection") from error
+
+
+def account_devices(devices):
+    return [
+        {"name": d.get("name") or d["device_key"], "device_key": d["device_key"], "product_key": d["product_key"]}
+        for d in devices
+    ]
+
+
+class Setup:
+    """The panel's sign-in, one step per bridge run."""
+
+    def __init__(self, config_path):
+        self.config_path = config_path
+        self.cloud, self.constants = vendored("cloud_api", "constants")
+        self.store = new_store(config_path)
+
+    def run(self, request):
+        step = request.get("step")
+        if step == "login":
+            return self.login(request)
+        if step == "find":
+            return self.find(request)
+        if step == "connect":
+            return self.connect(request)
+        raise SetupError("input", f"unknown setup step {step!r}")
+
+    def login(self, request):
+        email = text_field(request, "email")
+        password = request.get("password") if isinstance(request.get("password"), str) else ""
+        region_id = text_field(request, "region") or "na"
+        regions = self.constants.REGIONS
+        if not email or not password:
+            raise SetupError("input", "enter the email and password of your Pecron account")
+        if region_id not in regions:
+            raise SetupError("input", f"unknown region {region_id!r}")
+        region = regions[region_id]
+
+        try:
+            token = cloud_call(self.cloud.login, email, password, region)
+        except RuntimeError as error:
+            raise SetupError(
+                "login",
+                f"{error}. An account made with Google or Apple sign-in needs a "
+                "password set in the Pecron app first.",
+            ) from error
+        session = {"token": token["token"], "region": region_id, "expires_at": token.get("expires_at", 0)}
+        self.store.put(SESSION_OWNER, SESSION_KIND, json.dumps(session))
+        devices = cloud_call(self.cloud.get_user_devices, token["token"], region)
+        return {"ok": True, "devices": account_devices(devices)}
+
+    def session(self):
+        raw = self.store.get(SESSION_OWNER, SESSION_KIND)
+        try:
+            session = json.loads(raw) if raw else None
+        except ValueError:
+            session = None
+        expires = (session or {}).get("expires_at") or 0
+        if not session or (expires and expires < time.time()):
+            raise SetupError("session", "sign-in expired; sign in again")
+        return session["token"], session["region"]
+
+    def find(self, request):
+        """Match a device key against every product, as pecron-monitor's
+        auto-detect does, for stations the account does not list."""
+        device_key = text_field(request, "device_key").replace(":", "").upper()
+        if len(device_key) != 12 or any(c not in "0123456789ABCDEF" for c in device_key):
+            raise SetupError("input", "a Device Key is 12 hex characters, such as AABBCCDDEEFF")
+        token, region_id = self.session()
+        region = self.constants.REGIONS[region_id]
+        catalog = cloud_call(self.cloud.get_product_catalog, token, region)
+        if not catalog:
+            raise SetupError("network", "could not fetch the product list from the Pecron cloud")
+
+        def check(product):
+            info = self.cloud.verify_device(token, region, product[0], device_key)
+            return (product, info) if info else None
+
+        with ThreadPoolExecutor(CATALOG_WORKERS) as pool:
+            found = [hit for hit in pool.map(check, catalog.items()) if hit]
+        if not found:
+            raise SetupError("devices", f"no station with Device Key {device_key} on this account")
+        return {
+            "ok": True,
+            "devices": [
+                {"name": info.get("productName", name), "device_key": device_key, "product_key": pk}
+                for (pk, name), info in found
+            ],
+        }
+
+    def connect(self, request):
+        device_key = text_field(request, "device_key")
+        product_key = text_field(request, "product_key")
+        lan_ip = text_field(request, "lan_ip")
+        if not device_key or not product_key:
+            raise SetupError("input", "choose a station first")
+        try:
+            ipaddress.ip_address(lan_ip)
+        except ValueError as error:
+            raise SetupError("input", "enter the station's IP address, such as 192.168.0.200") from error
+        token, region_id = self.session()
+        region = self.constants.REGIONS[region_id]
+
+        controls = cloud_call(self.cloud.get_product_tsl, token, region, product_key)
+        try:
+            auth_key = cloud_call(self.cloud.get_auth_key, token, region, product_key, device_key)
+        except RuntimeError as error:
+            raise SetupError("devices", f"the Pecron cloud gave no key for this station: {error}") from error
+
+        device = {
+            "name": text_field(request, "name") or device_key,
+            "device_key": device_key,
+            "product_key": product_key,
+            "lan_ip": lan_ip,
+            "region": region_id,
+            "tsl_cache": controls or self.constants.DEFAULT_CONTROLS,
+        }
+        reading = {}
+        if not request.get("force"):
+            station = Station(device, auth_key)
+            with session_lock():
+                reading = station.read()
+            if reading is None:
+                raise SetupError("unreachable", f"no answer from the station at {lan_ip}")
+
+        save_secrets(self.store, device, {"auth_key": auth_key})
+        device["secret_store"] = self.store.name
+        write_config(load_yaml(), self.config_path, device)
+        self.store.delete(SESSION_OWNER, SESSION_KIND)
+        return {"ok": True, "name": device["name"], **reading}
+
+
+def read_request():
+    try:
+        request = json.loads(sys.stdin.readline() or "{}")
+    except ValueError as error:
+        raise SetupError("input", "setup expects one JSON object on stdin") from error
+    if not isinstance(request, dict):
+        raise SetupError("input", "setup expects one JSON object on stdin")
+    return request
+
+
+def forget(config_path):
+    """Remove the config, its station's secrets and any unfinished sign-in.
+
+    Only what this config names is deleted, so a second config, such as one
+    used for testing, never takes another station's key with it."""
+    config = read_yaml(load_yaml(), config_path) if os.path.exists(config_path) else {}
+    if config.get("secret_store"):
+        store = saved_store(config_path, config)
+        for kind in SECRET_FIELDS:
+            store.delete(device_id(config), kind)
+    for store in stores(config_path):
+        if store.available():
+            store.delete(SESSION_OWNER, SESSION_KIND)
+    try:
+        os.unlink(config_path)
+    except FileNotFoundError:
+        pass
+    return {"ok": True, "configured": False}
+
+
 def session_lock():
     """Serialize bridge runs: a click can land while a poll holds the session."""
     runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
@@ -556,8 +788,12 @@ def run(args):
         return import_config(os.path.expanduser(args.source), config)
     if args.command == "migrate-secrets":
         return migrate_secrets(config)
+    if args.command == "forget":
+        return forget(config)
     logging.disable(logging.CRITICAL)
-    station = Station(config)
+    if args.command == "setup":
+        return Setup(config).run(read_request())
+    station = Station.from_config(config)
     with session_lock():
         if args.command == "set":
             return station.apply(args.output, args.state == "on")
@@ -575,10 +811,16 @@ def main():
     importer = commands.add_parser("import-config")
     importer.add_argument("source")
     commands.add_parser("migrate-secrets")
+    commands.add_parser("setup")
+    commands.add_parser("forget")
     args = parser.parse_args()
 
     try:
         result = run(args)
+    except NotConfigured as error:
+        result = {"ok": False, "error": str(error), "configured": False}
+    except SetupError as error:
+        result = {"ok": False, "error": str(error), "setup": error.kind}
     except StoreError as error:
         result = {"ok": False, "error": str(error), "store": error.kind}
     except BridgeError as error:
