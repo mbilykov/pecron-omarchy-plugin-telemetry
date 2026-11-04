@@ -31,6 +31,13 @@ Item {
   // Set when setup finishes while a poll is running: that poll started
   // before the config existed and would report it missing.
   property bool skipPoll: false
+  // Bumped when a setting the bridge reports back changes: the transport,
+  // the IP mode or the cloud. A poll that started before then read the old
+  // config and would put the old setting back, so its answer is dropped and
+  // a fresh poll follows.
+  property int settingsVersion: 0
+  property int pollVersion: 0
+  property bool pollAgain: false
   property string pendingOutput: ""
   property bool pendingState: false
   property string confirmOutput: ""
@@ -77,6 +84,12 @@ Item {
     if (station.pendingOutput !== "") return
     if (station.skipPoll) {
       station.skipPoll = false
+      return
+    }
+    if (station.pollVersion !== station.settingsVersion) {
+      // The process may have exited before its output was handled.
+      if (pollProc.running) station.pollAgain = true
+      else Qt.callLater(station.refresh)
       return
     }
     var result = applyResult(raw)
@@ -155,7 +168,7 @@ Item {
     }
     station.telemetry = Object.assign({}, station.telemetry,
       { transport_mode: result.transport_mode, bluetooth: result.bluetooth })
-    station.refresh()
+    station.settingsChanged()
   }
 
   // Signs in to the Pecron cloud and keeps the account in the keyring, or
@@ -192,7 +205,7 @@ Item {
     if (result.transport_mode) changes.transport_mode = result.transport_mode
     station.telemetry = Object.assign({}, station.telemetry, changes)
     station.cloudBusy = false
-    station.refresh()
+    station.settingsChanged()
   }
 
   function handleIpMode(raw) {
@@ -202,6 +215,14 @@ Item {
       return
     }
     station.telemetry = Object.assign({}, station.telemetry, { lan_ip_mode: result.lan_ip_mode })
+    station.settingsChanged()
+  }
+
+  // A poll already running is stale now; see settingsVersion.
+  function settingsChanged() {
+    station.settingsVersion += 1
+    if (pollProc.running) station.pollAgain = true
+    else station.refresh()
   }
 
   function isOn(output) {
@@ -259,6 +280,12 @@ Item {
   Process {
     id: pollProc
     command: station.bridgeCommand(["status"])
+    onStarted: station.pollVersion = station.settingsVersion
+    onExited: {
+      if (!station.pollAgain) return
+      station.pollAgain = false
+      Qt.callLater(station.refresh)
+    }
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handlePoll(text) }
   }
 
