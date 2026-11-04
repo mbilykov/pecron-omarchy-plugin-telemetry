@@ -327,7 +327,7 @@ var LAYOUTS = [
 
 var BAR_ITEMS = [
   { id: "soc", label: "Battery charge", hint: "percent" },
-  { id: "time", label: "Time to full / empty", hint: "↑ charging · ↓ discharging" },
+  { id: "time", label: "Time to full / empty", hint: "to full while charging, else to empty" },
   { id: "power", label: "Input / output power", hint: "what flows in or out now" },
   { id: "energy", label: "Remaining energy", hint: "stored in battery" },
   { id: "runtime", label: "Runtime at current load", hint: "even while on grid" }
@@ -381,34 +381,48 @@ function runtimeAtLoad(t) {
   return Math.round(stored / t.output_w * 60)
 }
 
-function barSample(id, t, unitName) {
-  if (id === "soc") return isNumber(t.soc) ? t.soc + "%" : "—"
+// One bar value as { icon, text }: each value has its own icon in front, so
+// the values need no separators between them (design Bar1).
+function barPart(id, t, unitName) {
+  var glyph = String.fromCodePoint
+  if (id === "soc") return { icon: glyph(0xF140B), text: isNumber(t.soc) ? t.soc + "%" : "—" } // lightning-bolt
   if (id === "time") {
-    var time = shortDuration(t.minutes, t.minutes_estimated)
-    if (!time) return "—"
-    return (t.state === "charging" ? "↑ " : "↓ ") + time
+    // A battery with an arrow: up to full while charging, down to empty.
+    var charging = t.state === "charging"
+    return {
+      icon: glyph(charging ? 0xF17E1 : 0xF17DF), // battery-arrow-up/down-outline
+      text: shortDuration(t.minutes, t.minutes_estimated) || "—"
+    }
   }
   if (id === "power") {
-    // Arrows as in the state line: up while power comes in, down going out.
-    if (t.input_w > 0 && t.input_w >= (t.output_w || 0)) return "↑ " + power(t.input_w, unitName)
-    return "↓ " + power(t.output_w, unitName)
+    // Up while power comes in, down going out, as in the state line.
+    var incoming = t.input_w > 0 && t.input_w >= (t.output_w || 0)
+    return {
+      icon: glyph(incoming ? 0xF005D : 0xF0045), // arrow-up/down
+      text: power(incoming ? t.input_w : t.output_w, unitName)
+    }
   }
   // A car battery rather than a cell, so it doesn't read as the laptop's own.
-  if (id === "energy") return String.fromCodePoint(0xF010C) + " " + energy(storedWh(t), unitName)
+  if (id === "energy") return { icon: glyph(0xF010C), text: energy(storedWh(t), unitName) }
   if (id === "runtime") {
     var minutes = runtimeAtLoad(t)
-    return minutes === null ? "—" : "~" + shortDuration(minutes)
+    return { icon: glyph(0xF051B), text: minutes === null ? "—" : "~" + shortDuration(minutes) } // timer-outline
   }
-  return ""
+  return { icon: "", text: "" }
 }
 
-// The bar's text from the chosen items, in BAR_ITEMS order. Empty when none
+// A bar value as one string, for the samples in settings.
+function barSample(id, t, unitName) {
+  var part = barPart(id, t, unitName)
+  return part.icon ? part.icon + " " + part.text : part.text
+}
+
+// The bar's values from the chosen items, in BAR_ITEMS order. Empty when none
 // is chosen, so the caller can fall back to the icon.
-function barText(t, chosen, unitName) {
+function barParts(t, chosen, unitName) {
   return BAR_ITEMS
     .filter(function(item) { return chosen[item.id] === true })
-    .map(function(item) { return barSample(item.id, t, unitName) })
-    .join(" · ")
+    .map(function(item) { return barPart(item.id, t, unitName) })
 }
 
 function stateArrow(state, online) {

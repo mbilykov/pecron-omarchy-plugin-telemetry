@@ -58,16 +58,60 @@ Panel {
     anchors.fill: parent
     visible: root.showText
     bar: root.bar
-    text: !stationState.configured ? Model.SIGN_IN_LABEL
-      : Model.barText(stationState.telemetry, widgetPrefs.barItems, widgetPrefs.powerUnit) || Model.icon(stationState.telemetry.state, true)
+    readonly property var parts: Model.barParts(stationState.telemetry, widgetPrefs.barItems, widgetPrefs.powerUnit)
+    // The bar's icon size rather than body text, matching the laptop's own
+    // battery indicator next to it.
+    fontSize: Style.bar.iconFont
+    // Values are drawn by valuesRow; the label is the fallback icon when no
+    // value is chosen.
+    readonly property bool drawn: !stationState.configured || parts.length > 0
+    text: !stationState.configured ? Model.SIGN_IN_LABEL : Model.icon(stationState.telemetry.state, true)
     tooltipText: ""
     onPressed: function(b) { root.onBarPressed(b) }
 
-    // While no station is connected the label and the sign-in icon are drawn
-    // apart, with half a character between them: the bar font has no narrow
-    // space, and a full one leaves the icon adrift.
-    labelVisible: stationState.configured
-    fixedWidth: stationState.configured ? -1 : signInRow.implicitWidth + Style.spaceReal(textButton.horizontalMargin) * 2
+    // The sign-in label and its icon, and each value and its icon, are drawn
+    // apart with a third of a character between them: the bar font has no
+    // narrow space, and a full one leaves the icon adrift.
+    labelVisible: !drawn
+    fixedWidth: !drawn ? -1
+      : (stationState.configured ? valuesRow.implicitWidth : signInRow.implicitWidth)
+        + Style.spaceReal(textButton.horizontalMargin) * 2
+
+    Row {
+      id: valuesRow
+      visible: stationState.configured && textButton.parts.length > 0
+      anchors.centerIn: parent
+      spacing: Math.round(textButton.fontSize * 0.75)
+
+      Repeater {
+        model: textButton.parts
+
+        Row {
+          required property var modelData
+          spacing: Math.round(textButton.fontSize * 0.3)
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: modelData.icon
+            color: textButton.foreground
+            font.family: textButton.fontFamily
+            font.pixelSize: textButton.fontSize
+            renderType: Text.NativeRendering
+          }
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: modelData.text
+            color: textButton.foreground
+            font.family: textButton.fontFamily
+            font.pixelSize: textButton.fontSize
+            renderType: Text.NativeRendering
+          }
+        }
+      }
+    }
 
     Row {
       id: signInRow
