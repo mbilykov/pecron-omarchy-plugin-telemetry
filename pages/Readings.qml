@@ -100,7 +100,7 @@ Column {
           Text {
             textFormat: Text.PlainText
             text: page.cloudUsage ? String(page.cloudUsage.used) : ""
-            color: page.cloudUsage && page.cloudUsage.near ? page.theme.warning : page.fg
+            color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: Style.font.caption
           }
@@ -169,6 +169,15 @@ Column {
       tooltipText: "Settings"
       onClicked: page.settingsRequested()
     }
+  }
+
+  // The cloud's daily request limit is near.
+  Banner {
+    visible: page.cloudUsage !== null && page.cloudUsage.near
+    width: parent.width
+    theme: page.theme
+    title: "Cloud quota running low"
+    text: Model.cloudWarning(page.cloudUsage)
   }
 
   // CHARGE and TIME LEFT.

@@ -96,9 +96,18 @@ function transportModes(hasCloud) {
   return TRANSPORT_MODES.filter(function(mode) { return mode.id !== "cloud" || hasCloud })
 }
 
-// From this many cloud requests a day the count turns the warning colour:
-// the cloud stops answering for a while once the limit is spent.
+// From this many cloud requests a day the panel warns that the limit is near,
+// and the bridge reads every CLOUD_SAVING_MINUTES instead: the cloud stops
+// answering for an hour once the limit is spent. Matches pecron-bridge.
 var CLOUD_WARN_REQUESTS = 1000
+var CLOUD_SAVING_MINUTES = 5
+
+function cloudWarning(usage) {
+  if (!usage || !usage.near) return ""
+  var left = Math.max(0, usage.limit - usage.used)
+  return left + " of " + usage.limit + " requests left today, so readings come every "
+    + CLOUD_SAVING_MINUTES + " min. Switch to Wi-Fi or Bluetooth to save them."
+}
 
 // Cloud requests this computer made today against the account's daily limit,
 // while readings come through the cloud: { used, limit, near }, or null.
