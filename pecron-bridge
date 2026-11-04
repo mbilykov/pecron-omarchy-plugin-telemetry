@@ -8,6 +8,7 @@
     pecron-bridge [--config FILE] setup < REQUEST
     pecron-bridge [--config FILE] forget
     pecron-bridge [--config FILE] unlock
+    pecron-bridge [--config FILE] secret-store {secret-service|systemd-creds}
     pecron-bridge [--config FILE] ip-mode {auto|fixed}
     pecron-bridge [--config FILE] transport {auto|wifi|bluetooth|cloud}
     pecron-bridge [--config FILE] cloud enable < CREDENTIALS
@@ -38,6 +39,8 @@ The station is reached over Wi-Fi (TCP 6607) or Bluetooth LE. transport picks
 one, or auto for Wi-Fi first and Bluetooth when Wi-Fi fails; switching away
 from wifi looks the station's Bluetooth address up if none is saved yet.
 unlock shows the keyring's password prompt; nothing else ever prompts.
+A new config keeps its secrets in the keyring only when the keyring encrypts
+them, else in systemd-creds; secret-store moves an existing config's secrets.
 cloud enable keeps the Pecron account in the secret store and adds the cloud
 as a last resort for auto, or as the only transport with transport cloud; it
 is asked at most every 75 s, under the account's daily request limit.
@@ -270,6 +273,26 @@ class SecretService:
     def attributes(device, kind):
         return ["service", "pecron", "device", device, "kind", kind]
 
+    # gnome-keyring's file for a collection with a password starts with this;
+    # one with no password is written as plain text, starting "[keyring]".
+    ENCRYPTED_MAGIC = b"GnomeKeyring\n\r\0\n"
+
+    def encrypted(self):
+        """False when the default collection is a gnome-keyring file with no
+        password, which keeps its secrets in plain text on disk. Omarchy sets
+        the keyring up that way, for logging in without a prompt. True when it
+        can't be told, as with KWallet or KeePassXC."""
+        data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+        folder = os.path.join(data, "keyrings")
+        try:
+            with open(os.path.join(folder, "default"), encoding="utf-8") as handle:
+                name = handle.read().strip()
+            with open(os.path.join(folder, f"{name}.keyring"), "rb") as handle:
+                head = handle.read(len(self.ENCRYPTED_MAGIC))
+        except (OSError, ValueError):
+            return True
+        return not name or not head.startswith(b"[keyring]")
+
     def get(self, device, kind):
         if self.locked():
             raise StoreError("locked", "keyring is locked; unlock it to reach the station")
@@ -296,6 +319,14 @@ class SystemdCreds:
     """Files encrypted by systemd-creds --user, tied to this machine."""
 
     name = "systemd-creds"
+
+    def encrypted(self):
+        return True
+
+    def usable(self):
+        # The probe in available() costs an encryption, a quarter second; a
+        # store already in use reports its own failures on decrypt.
+        return bool(shutil.which("systemd-creds"))
 
     def __init__(self, folder):
         self.folder = folder
@@ -358,16 +389,22 @@ def saved_store(config_path, device):
     name = device.get("secret_store")
     for store in stores(config_path):
         if store.name == name:
-            if not store.available():
+            if not getattr(store, "usable", store.available)():
                 raise StoreError("unavailable", f"secret store {name} is not available")
             return store
     raise StoreError("missing", f"unknown secret_store {name!r} in {config_path}")
 
 
 def new_store(config_path):
-    for store in stores(config_path):
-        if store.available():
+    """The store for a new config: the keyring when it encrypts, else
+    systemd-creds, else a keyring that does not encrypt, which is still kept
+    apart from config.yaml and is reported as not encrypted."""
+    available = [store for store in stores(config_path) if store.available()]
+    for store in available:
+        if store.encrypted():
             return store
+    if available:
+        return available[0]
     raise StoreError(
         "unavailable",
         "no secret store: install gnome-keyring (libsecret) or use systemd with user credentials",
@@ -587,6 +624,31 @@ def migrate_secrets(target):
     config["secret_store"] = store.name
     write_config(yaml, target, config)
     return {"ok": True, "config": target, "secret_store": store.name, "migrated": sorted(secrets)}
+
+
+def move_secrets(config_path, target_name):
+    """Move this station's secrets to another store: copy, read back, switch
+    config.yaml over, and only then delete them from the old one."""
+    if not os.path.exists(config_path):
+        raise NotConfigured("no station connected yet")
+    config = read_yaml(load_yaml(), config_path)
+    source = saved_store(config_path, config)
+    if source.name == target_name:
+        return {"ok": True, "secret_store": target_name, "moved": []}
+    target = next(store for store in stores(config_path) if store.name == target_name)
+    if not target.available():
+        raise StoreError("unavailable", f"secret store {target_name} is not available")
+    owner = device_id(config)
+    secrets = {}
+    for kind in SECRET_FIELDS + CLOUD_SECRETS:
+        value = source.get(owner, kind)
+        if value:
+            secrets[kind] = value
+    save_secrets(target, config, secrets)
+    update_config(config_path, secret_store=target.name)
+    for kind in secrets:
+        source.delete(owner, kind)
+    return {"ok": True, "secret_store": target.name, "encrypted": target.encrypted(), "moved": sorted(secrets)}
 
 
 def read_auth_key(config_path, device):
@@ -1850,6 +1912,11 @@ def forget(config_path):
             os.unlink(path)
         except FileNotFoundError:
             pass
+    try:
+        # systemd-creds' folder, once nothing is left in it.
+        os.rmdir(os.path.join(os.path.dirname(config_path), "secrets"))
+    except OSError:
+        pass
     return {"ok": True, "configured": False}
 
 
@@ -1889,6 +1956,8 @@ def run(args):
         return forget(config)
     if args.command == "unlock":
         return unlock(config)
+    if args.command == "secret-store":
+        return move_secrets(config, args.store)
     if args.command == "ip-mode":
         return set_ip_mode(config, args.mode)
     if args.command == "transport":
@@ -1921,6 +1990,8 @@ def main():
     commands.add_parser("setup")
     commands.add_parser("forget")
     commands.add_parser("unlock")
+    secret_store = commands.add_parser("secret-store")
+    secret_store.add_argument("store", choices=("secret-service", "systemd-creds"))
     mode = commands.add_parser("ip-mode")
     mode.add_argument("mode", choices=IP_MODES)
     transport = commands.add_parser("transport")
