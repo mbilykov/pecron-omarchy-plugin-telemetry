@@ -5,7 +5,8 @@ telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
 It works over local Wi-Fi only (TCP 6607). You connect a station by signing in
 to your Pecron account from the panel once, and its key is kept encrypted in
-your keyring. Automatic discovery, Bluetooth and cloud are planned: see the
+your keyring. If the station's IP changes, the plugin finds it again on your
+home network. Bluetooth and cloud are planned: see the
 [roadmap](docs/roadmap.md).
 
 ## Connect a station
@@ -126,18 +127,29 @@ the plugin folder.
 ### If the IP changed
 
 The router normally gives the station an address by DHCP, and it may change, for
-example after the router restarts or the station stays off for a long time. The
-plugin does not search for it yet, so `station unreachable` is what you will see.
+example after the router restarts or the station stays off for a long time.
+
+When the station stops answering at its saved IP, the plugin searches your home
+network for it and saves the new IP, so the widget carries on by itself. That
+poll takes about half a minute. It searches only on the network where the
+station was connected, recognised by the router's MAC address, so a laptop
+away from home never scans someone else's network. A search that finds
+nothing waits 5 minutes before the next, then 10, 20, up to an hour, so a
+station that is switched off costs little.
+
+If the IP is reserved in your router, the search is not needed: clear Find it
+when its IP changes under the cog (`./pecron-bridge ip-mode fixed`).
+
+If the search can't find it, for example because the station moved to another
+network:
 
 1. Find the station's current IP in your router's client list. Compare it with
    `lan_ip` in `~/.config/pecron/config.yaml`.
 2. If they differ, edit `lan_ip` in that file. No restart is needed; the next poll
    uses it.
-3. To stop this happening, reserve the IP for the station in your router (DHCP
-   reservation).
 
-Disconnecting the station from the cog and connecting it again with the new IP
-works too, but needs the Pecron account and internet.
+Disconnecting the station from the cog and connecting it again works too, but
+needs the Pecron account and internet.
 
 ## Session limit
 
@@ -153,6 +165,7 @@ as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge status
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
+./pecron-bridge ip-mode fixed # never search for a new IP; auto turns it back on
 ./pecron-bridge forget        # remove the config and the station's key
 ```
 
