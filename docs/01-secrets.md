@@ -104,8 +104,10 @@ bridge waits up to 2 minutes for it. This matters when gnome-keyring restarts
 during a session, after a crash for example: the new daemon has no login
 password, so the keyring stays locked until it is unlocked by hand.
 
-## Open questions
+## Answered
 
-- Whether the keyring unlocks at login on this setup after fingerprint or
-  auto-login. If it does not, the panel shows Keyring locked until it is unlocked
-  some other way.
+- Whether the keyring unlocks at login after fingerprint or auto-login. On
+  Omarchy it has no password, so it is open from the start, and a new config
+  keeps its secrets in `systemd-creds` instead. A keyring is found locked only
+  after gnome-keyring restarts mid-session, as after a crash; Unlock on the
+  panel opens it, and with no password it opens without a prompt.
