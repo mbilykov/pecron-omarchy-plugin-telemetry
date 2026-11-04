@@ -18,6 +18,12 @@ Column {
   // Disconnecting takes a second click within confirmSeconds.
   property bool confirmForget: false
   readonly property int confirmSeconds: 5
+  // The cloud sign-in form, open after ticking "Use the Pecron cloud".
+  property bool cloudFormOpen: false
+  readonly property bool hasCloud: telemetry.cloud === true
+  // The field that takes the keys while the form is open; Panel.qml then
+  // keeps its key catcher out of the way.
+  readonly property Item focusItem: cloudFormOpen ? (cloudEmail.text === "" ? cloudEmail : cloudPassword) : null
 
   spacing: Style.space(18)
 
@@ -212,33 +218,15 @@ Column {
     title: "STATION"
     width: parent.width
 
-    Item {
+    Column {
       width: parent.width
-      implicitHeight: transportRow.implicitHeight
-
-      Text {
-        anchors.left: parent.left
-        anchors.right: transportRow.left
-        anchors.rightMargin: Style.space(10)
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: page.station.transportBusy ? "Looking for it over Bluetooth…"
-          : page.station.transportError !== "" ? page.station.transportError
-          : Model.transportModeHint(page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true)
-        color: page.station.transportError !== "" && !page.station.transportBusy ? page.theme.warning : page.fg
-        opacity: page.station.transportError !== "" && !page.station.transportBusy ? 1 : 0.6
-        font.family: page.theme.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        wrapMode: Text.Wrap
-      }
+      spacing: Style.space(6)
 
       Row {
         id: transportRow
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
 
         Repeater {
-          model: Model.TRANSPORT_MODES
+          model: Model.transportModes(page.hasCloud)
 
           Choice {
             required property var modelData
@@ -248,6 +236,112 @@ Column {
             centered: true
             selected: (page.telemetry.transport_mode || "auto") === modelData.id
             onPicked: if (!page.station.transportBusy) page.station.setTransport(modelData.id)
+          }
+        }
+      }
+
+      Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        text: page.station.transportBusy ? "Looking for it over Bluetooth…"
+          : page.station.transportError !== "" ? page.station.transportError
+          : Model.transportModeHint(page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true, page.hasCloud)
+        color: page.station.transportError !== "" && !page.station.transportBusy ? page.theme.warning : page.fg
+        opacity: page.station.transportError !== "" && !page.station.transportBusy ? 1 : 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        wrapMode: Text.Wrap
+      }
+    }
+
+    CheckRow {
+      theme: page.theme
+      width: parent.width
+      label: "Use the Pecron cloud"
+      hint: page.station.cloudBusy && !page.cloudFormOpen ? "signing out…"
+        : page.hasCloud ? "when nothing nearby answers; your account is kept in the keyring"
+        : "reach it from anywhere; needs your Pecron account"
+      checked: page.hasCloud || page.cloudFormOpen
+      onToggled: {
+        if (page.station.cloudBusy) return
+        if (page.cloudFormOpen) {
+          page.closeCloudForm()
+        } else if (page.hasCloud) {
+          page.station.disableCloud()
+        } else {
+          page.station.cloudError = ""
+          page.cloudFormOpen = true
+        }
+      }
+    }
+
+    Column {
+      visible: page.cloudFormOpen
+      width: parent.width
+      spacing: Style.space(8)
+
+      TextField {
+        id: cloudEmail
+        width: parent.width
+        foreground: page.fg
+        placeholderText: "Email"
+        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+        enabled: !page.station.cloudBusy
+        onAccepted: cloudPassword.forceActiveFocus()
+      }
+
+      TextField {
+        id: cloudPassword
+        width: parent.width
+        foreground: page.fg
+        password: true
+        placeholderText: "Password"
+        enabled: !page.station.cloudBusy
+        onAccepted: page.signInCloud()
+      }
+
+      Item {
+        width: parent.width
+        implicitHeight: cloudButtons.implicitHeight
+
+        Text {
+          anchors.left: parent.left
+          anchors.right: cloudButtons.left
+          anchors.rightMargin: Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: page.station.cloudBusy ? "Signing in…"
+            : page.station.cloudError !== "" ? page.station.cloudError
+            : "Region " + (page.telemetry.region || "").toUpperCase() + ", as when the station was connected"
+          color: page.station.cloudError !== "" && !page.station.cloudBusy ? page.theme.warning : page.fg
+          opacity: page.station.cloudError !== "" && !page.station.cloudBusy ? 1 : 0.6
+          font.family: page.theme.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.Wrap
+        }
+
+        Row {
+          id: cloudButtons
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(8)
+
+          Button {
+            text: "Cancel"
+            bordered: true
+            foreground: page.fg
+            fontFamily: page.theme.fontFamily
+            enabled: !page.station.cloudBusy
+            onClicked: page.closeCloudForm()
+          }
+
+          Button {
+            text: "Sign in"
+            bordered: true
+            foreground: page.fg
+            fontFamily: page.theme.fontFamily
+            enabled: !page.station.cloudBusy
+            onClicked: page.signInCloud()
           }
         }
       }
@@ -311,5 +405,37 @@ Column {
     onTriggered: page.confirmForget = false
   }
 
-  onVisibleChanged: if (!visible) page.confirmForget = false
+  function signInCloud() {
+    if (page.station.cloudBusy) return
+    if (cloudEmail.text.trim() === "" || cloudPassword.text === "") {
+      page.station.cloudError = "Enter the email and password of your Pecron account"
+      return
+    }
+    page.station.enableCloud(cloudEmail.text.trim(), cloudPassword.text)
+    // The bridge has it now; nothing keeps it here.
+    cloudPassword.text = ""
+  }
+
+  function closeCloudForm() {
+    page.cloudFormOpen = false
+    cloudPassword.text = ""
+    page.station.cloudError = ""
+  }
+
+  // The form closes once the sign-in went through.
+  Connections {
+    target: page.station
+    function onCloudBusyChanged() {
+      if (!page.station.cloudBusy && page.station.cloudError === "" && page.hasCloud) {
+        page.cloudFormOpen = false
+        cloudEmail.text = ""
+      }
+    }
+  }
+
+  onVisibleChanged: {
+    if (visible) return
+    page.confirmForget = false
+    page.closeCloudForm()
+  }
 }

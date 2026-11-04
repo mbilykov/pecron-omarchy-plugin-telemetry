@@ -87,14 +87,24 @@ var TRANSPORTS = {
 var TRANSPORT_MODES = [
   { id: "auto", name: "Auto" },
   { id: "wifi", name: "Wi-Fi" },
-  { id: "bluetooth", name: "Bluetooth" }
+  { id: "bluetooth", name: "Bluetooth" },
+  { id: "cloud", name: "Cloud" }
 ]
 
-function transportModeHint(mode, hasBluetooth) {
+// The choices to offer: Cloud only once signed in to it.
+function transportModes(hasCloud) {
+  return TRANSPORT_MODES.filter(function(mode) { return mode.id !== "cloud" || hasCloud })
+}
+
+function transportModeHint(mode, hasBluetooth, hasCloud) {
   if (mode === "wifi") return "Wi-Fi only"
   if (mode === "bluetooth") return "Bluetooth only, within about 10 m"
-  return hasBluetooth ? "Wi-Fi first, Bluetooth when it does not answer"
-    : "Wi-Fi; Bluetooth is looked for when picked"
+  if (mode === "cloud") return "The Pecron cloud only, from anywhere; readings a minute or so old"
+  var links = ["Wi-Fi first"]
+  if (hasBluetooth) links.push("then Bluetooth")
+  if (hasCloud) links.push("then the cloud")
+  if (links.length > 1) return links.join(", ")
+  return "Wi-Fi; Bluetooth is looked for when picked"
 }
 
 function transportInfo(transport) {

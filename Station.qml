@@ -64,7 +64,9 @@ Item {
     else if (result.ok) station.configured = true
     if (Model.hasTelemetry(result)) {
       station.telemetry = result
-      station.updatedAt = Date.now()
+      // A reading relayed by the cloud is as old as the station's last
+      // report to it, not as old as the poll.
+      station.updatedAt = typeof result.read_at === "number" ? result.read_at * 1000 : Date.now()
       station.failures = 0
     }
     return result
@@ -131,7 +133,7 @@ Item {
     ipModeProc.running = true
   }
 
-  // "auto", "wifi" or "bluetooth"; see `pecron-bridge transport`. Choosing
+  // "auto", "wifi", "bluetooth" or "cloud"; see `pecron-bridge transport`. Choosing
   // Bluetooth may first scan for the station, which takes a few seconds.
   property bool transportBusy: false
   property string transportError: ""
@@ -153,6 +155,43 @@ Item {
     }
     station.telemetry = Object.assign({}, station.telemetry,
       { transport_mode: result.transport_mode, bluetooth: result.bluetooth })
+    station.refresh()
+  }
+
+  // Signs in to the Pecron cloud and keeps the account in the keyring, or
+  // forgets it; see `pecron-bridge cloud`. The password goes over stdin.
+  property bool cloudBusy: false
+  property string cloudError: ""
+
+  function enableCloud(email, password) {
+    if (cloudProc.running) return
+    station.cloudBusy = true
+    station.cloudError = ""
+    cloudProc.payload = JSON.stringify({ email: email, password: password })
+    cloudProc.command = station.bridgeCommand(["cloud", "enable"])
+    cloudProc.running = true
+  }
+
+  function disableCloud() {
+    if (cloudProc.running) return
+    station.cloudBusy = true
+    station.cloudError = ""
+    cloudProc.payload = ""
+    cloudProc.command = station.bridgeCommand(["cloud", "disable"])
+    cloudProc.running = true
+  }
+
+  function handleCloud(raw) {
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      station.cloudError = result.error || "Bridge failed"
+      station.cloudBusy = false
+      return
+    }
+    var changes = { cloud: result.cloud === true }
+    if (result.transport_mode) changes.transport_mode = result.transport_mode
+    station.telemetry = Object.assign({}, station.telemetry, changes)
+    station.cloudBusy = false
     station.refresh()
   }
 
@@ -232,6 +271,17 @@ Item {
   Process {
     id: transportProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleTransport(text) }
+  }
+
+  Process {
+    id: cloudProc
+    property string payload: ""
+    stdinEnabled: true
+    onStarted: {
+      write(payload + "\n")
+      payload = ""
+    }
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleCloud(text) }
   }
 
   Process {

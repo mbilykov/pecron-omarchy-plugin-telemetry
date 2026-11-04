@@ -114,7 +114,8 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: (setupPage.visible && setupPage.focusItem) || keyCatcher
+    focusTarget: (setupPage.visible && setupPage.focusItem)
+      || (settingsPage.visible && settingsPage.focusItem) || keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(440))
     contentHeight: panel.fittedContentHeight(setupPage.visible ? setupPage.implicitHeight
       : root.settingsOpen ? settingsPage.implicitHeight : readings.implicitHeight)
@@ -122,8 +123,8 @@ Panel {
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      // The setup form's fields need every key, j and k included.
-      blocked: setupPage.visible
+      // The forms' fields need every key, j and k included.
+      blocked: setupPage.visible || (settingsPage.visible && settingsPage.focusItem !== null)
 
       // The settings page is mouse-only for now; arrows and Enter work the
       // output switches on the readings page.
