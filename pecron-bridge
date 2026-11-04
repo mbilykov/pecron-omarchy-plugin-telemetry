@@ -61,6 +61,11 @@ SPEC_FIELDS = ("rated_w", "peak_w", "ac_in_max_w", "pv_in_max_w")
 # The output sensor reads small loads as 0 W, so charge direction comes from the
 # pack current. Below this many amps either way the pack counts as idle.
 IDLE_CURRENT_A = 0.2
+# remain_time tops out here: with every output off an F3000LFP reported exactly
+# 6000 min, though its stored energy over the pack's drain came to weeks.
+REMAIN_TIME_CEILING = 6000
+# Below this drain an estimate is mostly sensor noise.
+MIN_ESTIMATE_DRAIN_W = 0.5
 
 
 class BridgeError(Exception):
@@ -280,6 +285,16 @@ def charge_state(current, input_w, output_w):
     return "idle"
 
 
+def drain_runtime(capacity_wh, soc, voltage, current):
+    """Minutes the stored energy lasts at the pack's present drain, or None."""
+    if None in (capacity_wh, soc, voltage, current):
+        return None
+    drain_w = -voltage * current
+    if drain_w < MIN_ESTIMATE_DRAIN_W:
+        return None
+    return int(round(capacity_wh * soc / 100 / drain_w * 60))
+
+
 def model_key(name):
     return "".join(str(name or "").split()).upper()
 
@@ -308,11 +323,23 @@ def snapshot(kv, extract_soc, extract_power, model=None):
     # minutes to full near the top is real, so only runtime is filtered.
     if not minutes or (state == "discharging" and minutes <= 5 and (soc or 0) > 50):
         minutes = None
+    # A drain inside the idle band still empties the pack, over weeks. The
+    # station gives no runtime for it, or only its ceiling, so the bridge
+    # works one out from the stored energy.
+    estimated = False
+    slow_drain = state == "idle" and current is not None and current < 0
+    capped = state == "discharging" and minutes is not None and minutes >= REMAIN_TIME_CEILING
+    if slow_drain or capped:
+        estimate = drain_runtime(model.get("capacity_wh"), soc, voltage, current)
+        if estimate:
+            state, minutes, estimated = "discharging", estimate, True
 
     return {
         "soc": soc,
         "state": state,
         "minutes": minutes,
+        # True when minutes is the bridge's own estimate, not the station's.
+        "minutes_estimated": estimated,
         "voltage": rounded(voltage, 1),
         "current": rounded(current, 1),
         # Positive into the pack, negative out of it.
