@@ -3,10 +3,10 @@
 Bar widget for a Pecron power station: charge in the bar, and a panel with
 telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
-It works over local Wi-Fi only (TCP 6607). You connect a station by signing in
-to your Pecron account from the panel once, and its key is kept encrypted in
-your keyring. If the station's IP changes, the plugin finds it again on your
-home network. Bluetooth and cloud are planned: see the
+It reaches the station over local Wi-Fi (TCP 6607) or Bluetooth LE. You connect
+a station by signing in to your Pecron account from the panel once, and its key
+is kept encrypted in your keyring. If the station's IP changes, the plugin finds
+it again on your home network. The cloud is planned: see the
 [roadmap](docs/roadmap.md).
 
 ## Connect a station
@@ -34,9 +34,11 @@ only be fetched from the Pecron cloud.
       several, you pick one. With none, you enter its Device Key (Pecron app:
       Device → ⚙️ → Device Info) and the plugin looks it up.
    3. **Network.** The plugin fetches the station's key and looks for it on
-      this computer's network. If it is not found, enter its IP from your
-      router's client list, or Search again. With a typed IP, Save anyway keeps
-      the setup for a station that is off right now.
+      this computer's network, and for its Bluetooth address. If it is not on
+      the network but Bluetooth reaches it, it is connected over Bluetooth.
+      Otherwise enter its IP from your router's client list, or Search again.
+      With a typed IP, Save anyway keeps the setup for a station that is off
+      right now.
 
 The password is sent once, over the bridge's stdin, and is not saved. Between
 the steps only the cloud session is kept, in the keyring, and it is dropped
@@ -151,6 +153,19 @@ network:
 Disconnecting the station from the cog and connecting it again works too, but
 needs the Pecron account and internet.
 
+## Wi-Fi or Bluetooth
+
+Under the cog, Station → Auto, Wi-Fi or Bluetooth picks the connection
+(`./pecron-bridge transport auto|wifi|bluetooth`). Auto, the default, tries
+Wi-Fi first and Bluetooth when Wi-Fi does not answer; the header shows which
+one gave the reading. Picking Auto or Bluetooth looks for the station's
+Bluetooth address first if none is saved, which takes up to 10 s.
+
+Bluetooth needs Python 3.14 or newer, Bluetooth turned on, and the station
+within about 10 m. The plugin never turns Bluetooth on. A reading over
+Bluetooth takes about 12 s and a switch 14-19 s, against 2-3 s and 10 s over
+Wi-Fi.
+
 ## Session limit
 
 The station refuses handshakes after a few sessions in a row, then recovers
@@ -166,6 +181,7 @@ as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
 ./pecron-bridge ip-mode fixed # never search for a new IP; auto turns it back on
+./pecron-bridge transport auto # or wifi, or bluetooth
 ./pecron-bridge forget        # remove the config and the station's key
 ```
 

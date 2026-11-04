@@ -11,7 +11,7 @@ cloud.
 | 1 | [Encrypted secrets](01-secrets.md) | Done | |
 | 2 | [Device onboarding](02-onboarding.md) | Done | 1 |
 | 3 | [Automatic discovery](03-discovery.md) | Done | 2 |
-| 4 | [Bluetooth and cloud transports](04-transports.md) | Planned | 1, 2 |
+| 4 | [Bluetooth and cloud transports](04-transports.md) | Bluetooth done, cloud planned | 1, 2 |
 
 Secrets come first so that onboarding never writes a password in plain text,
 not even temporarily.
