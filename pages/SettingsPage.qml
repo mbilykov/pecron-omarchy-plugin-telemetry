@@ -224,6 +224,9 @@ Column {
 
       Row {
         id: transportRow
+        readonly property int count: Model.transportModes(page.hasCloud).length
+        width: parent.width
+        spacing: Style.space(6)
 
         Repeater {
           model: Model.transportModes(page.hasCloud)
@@ -231,7 +234,8 @@ Column {
           Choice {
             required property var modelData
             theme: page.theme
-            width: Style.space(84)
+            // The choices share the row, so "Bluetooth" fits.
+            width: (transportRow.width - transportRow.spacing * (transportRow.count - 1)) / transportRow.count
             name: modelData.name
             centered: true
             selected: (page.telemetry.transport_mode || "auto") === modelData.id
