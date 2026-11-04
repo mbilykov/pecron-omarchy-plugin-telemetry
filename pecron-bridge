@@ -115,6 +115,8 @@ CLOUD_STALE = 300
 # alone this long.
 CLOUD_LIMIT_CODE = 4026
 CLOUD_LIMIT_PAUSE = 3600
+# The limit, roughly, for the panel's count of requests made today.
+CLOUD_DAILY_LIMIT = 1280
 CLOUD_TIMEOUT = 10.0
 # A send that timed out may still have landed, and a slow mobile network
 # should not turn one click into minutes of retries.
@@ -906,6 +908,11 @@ def cloud_cache_path():
     return os.path.join(runtime, f"pecron-cloud-{os.getuid()}.json")
 
 
+def cloud_requests_today(cache):
+    """How many cloud requests this computer made today, from the cache."""
+    return cache.get("requests", 0) if cache.get("day") == time.strftime("%Y-%m-%d") else 0
+
+
 def cloud_value(value, dtype):
     """A TSL value from its REST text, typed the way a local reading is."""
     if isinstance(value, (dict, list, bool, int, float)):
@@ -978,6 +985,7 @@ class CloudTransport:
         if not email or not password:
             raise CloudError("no cloud account saved; sign in to the cloud again")
         cloud, = vendored("cloud_api")
+        self.count_request()
         try:
             fresh = cloud.login(email, password, self.region())
         except RuntimeError as error:
@@ -999,6 +1007,7 @@ class CloudTransport:
             request.add_header("Authorization", self.token(renew))
             if body is not None:
                 request.add_header("Content-Type", "application/json")
+            self.count_request()
             try:
                 with urllib.request.urlopen(request, timeout=CLOUD_TIMEOUT) as response:
                     answer = json.loads(response.read())
@@ -1019,6 +1028,11 @@ class CloudTransport:
             if renew:
                 raise CloudError(f"cloud refused the request (code {code}): {answer.get('msg', '')}".rstrip(": "))
         raise CloudError("cloud refused the session")
+
+    def count_request(self):
+        """Count a request against today's, the cloud's limit being daily."""
+        cache = self.load_cache()
+        self.save_cache(day=time.strftime("%Y-%m-%d"), requests=cloud_requests_today(cache) + 1)
 
     def load_cache(self):
         try:
@@ -1475,6 +1489,20 @@ def relocate(config_path, station):
     return {**reading, "lan_ip": lan_ip, "lan_ip_changed": True}
 
 
+def cloud_usage(device):
+    """Today's cloud requests for the panel, once the cloud is on."""
+    if not device.get("cloud"):
+        return {}
+    try:
+        with open(cloud_cache_path(), encoding="utf-8") as handle:
+            cache = json.load(handle)
+    except (OSError, ValueError):
+        cache = {}
+    if not isinstance(cache, dict) or cache.get("device_key") != device.get("device_key"):
+        cache = {}
+    return {"cloud_requests": cloud_requests_today(cache), "cloud_limit": CLOUD_DAILY_LIMIT}
+
+
 def status(config_path, station):
     # The cloud comes last: a station found nearby, even at a new IP, beats a
     # copy of what it last reported.
@@ -1500,6 +1528,7 @@ def status(config_path, station):
         "bluetooth": bool(station.device.get("ble_address")),
         "cloud": bool(station.device.get("cloud")),
         "region": station.device.get("region") or "na",
+        **cloud_usage(station.device),
         **reading,
     }
 
@@ -1760,9 +1789,14 @@ def cloud_disable(config_path):
     if transport_mode(config) == "cloud":
         changes["transport"] = "auto"
     update_config(config_path, **changes)
+    # Only today's count outlives the cloud: it is still spent if it comes back.
     try:
-        os.unlink(cloud_cache_path())
-    except FileNotFoundError:
+        with open(cloud_cache_path(), encoding="utf-8") as handle:
+            cache = json.load(handle)
+        keep = {key: cache[key] for key in ("device_key", "day", "requests") if key in cache}
+        with open(cloud_cache_path(), "w", encoding="utf-8") as handle:
+            json.dump(keep, handle)
+    except (OSError, ValueError, TypeError):
         pass
     return {"ok": True, "cloud": False, "transport_mode": changes.get("transport", transport_mode(config))}
 
