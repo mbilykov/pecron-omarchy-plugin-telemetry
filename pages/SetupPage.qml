@@ -1,0 +1,384 @@
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+import "../components"
+import "../Model.js" as Model
+
+// Connects a station from the panel, as pecron-monitor's --setup does: sign
+// in, pick the station, give its IP. Each step is one run of
+// `pecron-bridge setup`, with the request on stdin so the password never
+// becomes a process argument.
+Column {
+  id: page
+  required property Theme theme
+  required property var station
+  signal closeRequested()
+
+  // "login", "devices", "key" or "ip".
+  property string step: "login"
+  property bool busy: false
+  // The bridge step in flight, for the busy text and the answer.
+  property string sentStep: ""
+  property string errorText: ""
+  // The bridge's "setup" or "store" field for the last failure.
+  property string errorKind: ""
+  property var devices: []
+  property var chosen: null
+  property string region: Model.DEFAULT_REGION
+
+  readonly property color fg: theme.foreground
+  // What takes the keyboard when the panel opens on this step.
+  readonly property Item focusItem: step === "login" ? emailField
+    : step === "key" ? keyField
+    : step === "ip" ? ipField
+    : null
+
+  spacing: Style.space(14)
+
+  Keys.onEscapePressed: page.closeRequested()
+
+  function send(request) {
+    if (page.busy) return
+    page.busy = true
+    page.sentStep = request.step
+    page.errorText = ""
+    page.errorKind = ""
+    setupProc.payload = JSON.stringify(request)
+    setupProc.running = true
+  }
+
+  function signIn() {
+    page.send({ step: "login", email: emailField.text, password: passwordField.text, region: page.region })
+  }
+
+  function findKey() {
+    page.send({ step: "find", device_key: keyField.text })
+  }
+
+  function connect(force) {
+    if (!page.chosen) return
+    page.send({
+      step: "connect",
+      device_key: page.chosen.device_key,
+      product_key: page.chosen.product_key,
+      name: page.chosen.name,
+      lan_ip: ipField.text,
+      force: force === true
+    })
+  }
+
+  function choose(device) {
+    page.chosen = device
+    page.errorText = ""
+    page.errorKind = ""
+    page.step = "ip"
+  }
+
+  function goTo(step) {
+    page.errorText = ""
+    page.errorKind = ""
+    page.step = step
+  }
+
+  function back() {
+    if (page.step === "ip" && page.devices.length > 1) page.goTo("devices")
+    else if (page.step === "ip" && page.devices.length === 0) page.goTo("key")
+    else page.goTo("login")
+  }
+
+  function handle(raw) {
+    var sent = page.sentStep
+    page.busy = false
+    page.sentStep = ""
+    // The password is needed for one request only.
+    if (sent === "login") passwordField.text = ""
+
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      page.errorText = result.error || "Setup failed"
+      page.errorKind = result.setup || result.store || ""
+      if (page.errorKind === "session") page.step = "login"
+      return
+    }
+    if (sent === "login" || sent === "find") {
+      var list = result.devices || []
+      // A key lookup that finds nothing is an error, so its list is never
+      // empty; only sign-in falls through to the Device Key form.
+      if (sent === "login") page.devices = list
+      else if (list.length > 1) page.devices = list
+      var next = Model.stepForDevices(list)
+      if (next === "ip") page.choose(list[0])
+      else page.goTo(next)
+    } else if (sent === "connect") {
+      page.station.setupFinished(raw)
+      page.reset()
+    }
+  }
+
+  function reset() {
+    page.step = "login"
+    page.devices = []
+    page.chosen = null
+    page.errorText = ""
+    page.errorKind = ""
+    passwordField.text = ""
+    keyField.text = ""
+    ipField.text = ""
+  }
+
+  Process {
+    id: setupProc
+    property string payload: ""
+    command: page.station.bridgeCommand(["setup"])
+    stdinEnabled: true
+    onStarted: {
+      write(payload + "\n")
+      payload = ""
+    }
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: page.handle(text) }
+  }
+
+  // Header: icon, title and the step.
+  Item {
+    width: parent.width
+    implicitHeight: Math.max(setupLabels.implicitHeight, backButton.implicitHeight)
+
+    Text {
+      id: setupIcon
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(0xF06A5) // power-plug
+      color: page.fg
+      font.family: page.theme.fontFamily
+      font.pixelSize: Style.font.iconLarge
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+    }
+
+    Column {
+      id: setupLabels
+      anchors.left: setupIcon.right
+      anchors.leftMargin: Style.space(10)
+      anchors.right: backButton.left
+      anchors.rightMargin: Style.space(12)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(4)
+
+      Text {
+        textFormat: Text.PlainText
+        text: "Connect a station"
+        color: page.fg
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.title
+        font.bold: true
+      }
+
+      Caption {
+        theme: page.theme
+        text: page.step === "login" ? "1 / 3 · SIGN IN"
+          : page.step === "ip" ? "3 / 3 · ADDRESS"
+          : "2 / 3 · STATION"
+      }
+    }
+
+    Button {
+      id: backButton
+      visible: page.step !== "login"
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      iconText: String.fromCodePoint(0xF004D) // arrow-left
+      bordered: true
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      tooltipText: "Back"
+      onClicked: if (!page.busy) page.back()
+    }
+  }
+
+  // Step 1: the Pecron account.
+  Column {
+    visible: page.step === "login"
+    width: parent.width
+    spacing: Style.space(8)
+
+    Note {
+      theme: page.theme
+      text: "Sign in with your Pecron app account. It is used once, to fetch the station's key, and the password is not saved."
+    }
+
+    TextField {
+      id: emailField
+      width: parent.width
+      foreground: page.fg
+      placeholderText: "Email"
+      inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+      enabled: !page.busy
+      onAccepted: passwordField.forceActiveFocus()
+    }
+
+    TextField {
+      id: passwordField
+      width: parent.width
+      foreground: page.fg
+      password: true
+      placeholderText: "Password"
+      enabled: !page.busy
+      onAccepted: page.signIn()
+    }
+
+    Dropdown {
+      width: parent.width
+      label: "REGION"
+      value: page.region
+      options: Model.REGIONS
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      onChanged: function(value) { page.region = value }
+    }
+
+    Button {
+      text: "Sign in"
+      bordered: true
+      focusable: true
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      onClicked: page.signIn()
+    }
+  }
+
+  // Step 2: one of several stations on the account.
+  Column {
+    visible: page.step === "devices"
+    width: parent.width
+    spacing: Style.space(6)
+
+    Note { theme: page.theme; text: "Choose the station to show." }
+
+    Repeater {
+      model: page.devices
+
+      Choice {
+        required property var modelData
+        theme: page.theme
+        width: parent.width
+        name: modelData.name
+        hint: modelData.device_key
+        selected: page.chosen !== null && page.chosen.device_key === modelData.device_key
+          && page.chosen.product_key === modelData.product_key
+        onPicked: page.choose(modelData)
+      }
+    }
+
+    Button {
+      text: "Enter a Device Key instead"
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      onClicked: page.goTo("key")
+    }
+  }
+
+  // Step 2, when the account lists no station: look the Device Key up.
+  Column {
+    visible: page.step === "key"
+    width: parent.width
+    spacing: Style.space(8)
+
+    Note {
+      theme: page.theme
+      text: "Enter the station's Device Key. It is in the Pecron app under Device → Settings → Device Info, as 12 characters such as AABBCCDDEEFF; some versions call it Device Code."
+    }
+
+    TextField {
+      id: keyField
+      width: parent.width
+      foreground: page.fg
+      placeholderText: "Device Key"
+      inputMethodHints: Qt.ImhUppercaseOnly | Qt.ImhNoPredictiveText
+      enabled: !page.busy
+      onAccepted: page.findKey()
+    }
+
+    Button {
+      text: "Find station"
+      bordered: true
+      focusable: true
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      onClicked: page.findKey()
+    }
+  }
+
+  // Step 3: where the station is on the Wi-Fi.
+  Column {
+    visible: page.step === "ip"
+    width: parent.width
+    spacing: Style.space(8)
+
+    Text {
+      width: parent.width
+      textFormat: Text.PlainText
+      text: page.chosen ? page.chosen.name + " · " + page.chosen.device_key : ""
+      color: page.fg
+      font.family: page.theme.fontFamily
+      font.pixelSize: Style.font.body
+      font.bold: true
+      elide: Text.ElideRight
+    }
+
+    Note {
+      theme: page.theme
+      text: "Enter the station's IP address on your Wi-Fi. Your router's list of clients shows it; reserve it there so it does not change."
+    }
+
+    TextField {
+      id: ipField
+      width: parent.width
+      foreground: page.fg
+      placeholderText: "192.168.0.200"
+      inputMethodHints: Qt.ImhPreferNumbers
+      enabled: !page.busy
+      onAccepted: page.connect(false)
+    }
+
+    Row {
+      spacing: Style.space(8)
+
+      Button {
+        text: "Connect"
+        bordered: true
+        focusable: true
+        foreground: page.fg
+        fontFamily: page.theme.fontFamily
+        onClicked: page.connect(false)
+      }
+
+      // The station may simply be off; its key is worth keeping anyway.
+      Button {
+        visible: page.errorKind === "unreachable"
+        text: "Save anyway"
+        bordered: true
+        focusable: true
+        foreground: page.fg
+        fontFamily: page.theme.fontFamily
+        onClicked: page.connect(true)
+      }
+    }
+  }
+
+  Note {
+    visible: page.busy
+    theme: page.theme
+    text: Model.setupBusyText(page.sentStep)
+  }
+
+  Text {
+    visible: !page.busy && page.errorText !== ""
+    width: parent.width
+    textFormat: Text.PlainText
+    text: page.errorText
+    color: page.theme.warning
+    wrapMode: Text.Wrap
+    font.family: page.theme.fontFamily
+    font.pixelSize: Style.font.bodySmall
+  }
+}

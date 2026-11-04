@@ -5,9 +5,10 @@ import "components"
 import "pages"
 import "Model.js" as Model
 
-// Bar widget and panel for a Pecron power stationState. The station's state lives
-// in Station.qml, the widget's settings in Preferences.qml, and the two panel
-// pages under pages/.
+// Bar widget and panel for a Pecron power station. The station's state lives
+// in Station.qml, the widget's settings in Preferences.qml, and the panel
+// pages under pages/: readings, settings, and setup while no station is
+// connected.
 Panel {
   id: root
   moduleName: "michael.pecron"
@@ -78,13 +79,16 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
+    focusTarget: (setupPage.visible && setupPage.focusItem) || keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(440))
-    contentHeight: panel.fittedContentHeight(root.settingsOpen ? settingsPage.implicitHeight : readings.implicitHeight)
+    contentHeight: panel.fittedContentHeight(setupPage.visible ? setupPage.implicitHeight
+      : root.settingsOpen ? settingsPage.implicitHeight : readings.implicitHeight)
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
+      // The setup form's fields need every key, j and k included.
+      blocked: setupPage.visible
 
       // The settings page is mouse-only for now; arrows and Enter work the
       // output switches on the readings page.
@@ -107,7 +111,7 @@ Panel {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        visible: !root.settingsOpen
+        visible: stationState.configured && !root.settingsOpen
         theme: widgetTheme
         station: stationState
         grid: widgetPrefs.grid
@@ -120,11 +124,22 @@ Panel {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        visible: root.settingsOpen
+        visible: stationState.configured && root.settingsOpen
         theme: widgetTheme
         station: stationState
         prefs: widgetPrefs
         onBackRequested: root.settingsOpen = false
+      }
+
+      SetupPage {
+        id: setupPage
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        visible: !stationState.configured
+        theme: widgetTheme
+        station: stationState
+        onCloseRequested: root.close()
       }
     }
   }

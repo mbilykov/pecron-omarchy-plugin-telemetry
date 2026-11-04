@@ -25,6 +25,12 @@ Item {
   // Set when the bridge could not read the station's key from the secret
   // store: "locked", "unavailable" or "missing". See Model.STORE_LABELS.
   property string storeIssue: ""
+  // False once the bridge says no station is set up; the panel then shows
+  // the setup page instead of readings.
+  property bool configured: true
+  // Set when setup finishes while a poll is running: that poll started
+  // before the config existed and would report it missing.
+  property bool skipPoll: false
   property string pendingOutput: ""
   property bool pendingState: false
   property string confirmOutput: ""
@@ -54,6 +60,8 @@ Item {
   function applyResult(raw) {
     var result = Model.parseResult(raw)
     station.storeIssue = result.ok ? "" : (result.store || "")
+    if (result.configured === false) station.configured = false
+    else if (result.ok) station.configured = true
     if (Model.hasTelemetry(result)) {
       station.telemetry = result
       station.updatedAt = Date.now()
@@ -65,6 +73,10 @@ Item {
   function handlePoll(raw) {
     // A reading that started before the click would undo the pending switch.
     if (station.pendingOutput !== "") return
+    if (station.skipPoll) {
+      station.skipPoll = false
+      return
+    }
     var result = applyResult(raw)
     if (result.ok) {
       station.errorText = ""
@@ -79,6 +91,36 @@ Item {
     var result = applyResult(raw)
     station.errorText = result.ok ? "" : (result.error || "Bridge failed")
     station.pendingOutput = ""
+  }
+
+  // The answer of a successful `setup` connect step, which carries a reading.
+  function setupFinished(raw) {
+    station.skipPoll = pollProc.running
+    station.failures = 0
+    applyResult(raw)
+    station.configured = true
+    station.errorText = ""
+  }
+
+  // Removes the config and the station's key; see `pecron-bridge forget`.
+  function forget() {
+    cancelConfirm()
+    if (!forgetProc.running) forgetProc.running = true
+  }
+
+  function handleForget(raw) {
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      station.errorText = result.error || "Bridge failed"
+      return
+    }
+    station.skipPoll = pollProc.running
+    station.configured = false
+    station.telemetry = ({})
+    station.updatedAt = 0
+    station.failures = 0
+    station.storeIssue = ""
+    station.errorText = ""
   }
 
   function isOn(output) {
@@ -137,6 +179,12 @@ Item {
     id: pollProc
     command: station.bridgeCommand(["status"])
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handlePoll(text) }
+  }
+
+  Process {
+    id: forgetProc
+    command: station.bridgeCommand(["forget"])
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleForget(text) }
   }
 
   Process {

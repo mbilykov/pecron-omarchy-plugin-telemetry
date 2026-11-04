@@ -15,6 +15,9 @@ Column {
 
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
+  // Disconnecting takes a second click within confirmSeconds.
+  property bool confirmForget: false
+  readonly property int confirmSeconds: 5
 
   spacing: Style.space(18)
 
@@ -203,4 +206,60 @@ Column {
       }
     }
   }
+
+  Box {
+    theme: page.theme
+    title: "STATION"
+    width: parent.width
+
+    Item {
+      width: parent.width
+      implicitHeight: forgetButton.implicitHeight
+
+      Text {
+        anchors.left: parent.left
+        anchors.right: forgetButton.left
+        anchors.rightMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: page.confirmForget
+          ? "Removes its key and settings. Click again"
+          : (page.telemetry.name || "Pecron") + " on the local network"
+        color: page.confirmForget ? page.theme.warning : page.fg
+        opacity: page.confirmForget ? 1 : 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideRight
+      }
+
+      Button {
+        id: forgetButton
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        text: page.confirmForget ? "Disconnect" : "Disconnect station"
+        bordered: true
+        foreground: page.confirmForget ? page.theme.warning : page.fg
+        fontFamily: page.theme.fontFamily
+        onClicked: {
+          if (!page.confirmForget) {
+            page.confirmForget = true
+            forgetTimer.restart()
+            return
+          }
+          forgetTimer.stop()
+          page.confirmForget = false
+          page.station.forget()
+          page.backRequested()
+        }
+      }
+    }
+  }
+
+  Timer {
+    id: forgetTimer
+    interval: page.confirmSeconds * 1000
+    onTriggered: page.confirmForget = false
+  }
+
+  onVisibleChanged: if (!visible) page.confirmForget = false
 }

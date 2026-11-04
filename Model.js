@@ -294,3 +294,28 @@ function stateArrow(state, online) {
   if (state === "discharging") return "↓ "
   return ""
 }
+
+// Cloud regions for sign-in, as pecron-monitor names them. Its own default is
+// North America.
+var REGIONS = [
+  { value: "na", label: "North America" },
+  { value: "eu", label: "Europe" },
+  { value: "cn", label: "China" }
+]
+var DEFAULT_REGION = "na"
+
+// The setup step after a list of stations comes back: straight to the IP
+// with one, a choice with several, the Device Key form with none.
+function stepForDevices(devices) {
+  var count = devices ? devices.length : 0
+  if (count === 1) return "ip"
+  if (count > 1) return "devices"
+  return "key"
+}
+
+function setupBusyText(step) {
+  if (step === "login") return "Signing in…"
+  if (step === "find") return "Looking the Device Key up…"
+  if (step === "connect") return "Fetching the key and reaching the station…"
+  return "Working…"
+}
