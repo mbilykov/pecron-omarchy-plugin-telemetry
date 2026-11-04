@@ -584,7 +584,9 @@ class Station:
             finally:
                 self.transport.disconnect()
             if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
-                return snapshot(kv, self.extract_soc, self.extract_power, self.model)
+                # How the reading arrived, for the panel's connection mark.
+                # Wi-Fi is the only transport so far.
+                return {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": "wifi"}
         return None
 
     def write(self, code, on):
