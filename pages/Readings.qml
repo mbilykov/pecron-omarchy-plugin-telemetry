@@ -127,13 +127,23 @@ Column {
       }
 
       Text {
+        id: ageText
         anchors.verticalCenter: parent.verticalCenter
+        // Room for the widest usual age, so the block keeps its width as the
+        // seconds tick and the icon before it stays put.
+        width: Math.max(implicitWidth, ageRoom.width)
         textFormat: Text.PlainText
         text: Model.shortAge(page.station.updatedAt, page.station.now)
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.caption
+      }
+
+      TextMetrics {
+        id: ageRoom
+        font: ageText.font
+        text: "00s ago"
       }
     }
 
