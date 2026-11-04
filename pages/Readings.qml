@@ -141,7 +141,7 @@ Column {
       BigFigure {
         theme: page.theme
         anchors.right: parent.right
-        parts: Model.durationParts(page.telemetry.minutes)
+        parts: Model.durationParts(page.telemetry.minutes, page.telemetry.minutes_estimated)
       }
 
       Text {

@@ -145,8 +145,14 @@ function lossW(t) {
 }
 
 // The big TIME LEFT figure as number and unit pairs: 2d 19h, 1h 22m, 45m.
-function durationParts(minutes) {
+// An estimate is rounded to its leading unit and marked: ~25d, ~7h.
+function durationParts(minutes, estimated) {
   if (!isNumber(minutes) || minutes <= 0) return []
+  if (estimated === true) {
+    if (minutes >= 1440) return [{ value: "~" + Math.round(minutes / 1440), unit: "d" }]
+    if (minutes >= 60) return [{ value: "~" + Math.round(minutes / 60), unit: "h" }]
+    return [{ value: "~" + minutes, unit: "m" }]
+  }
   var days = Math.floor(minutes / 1440)
   var hours = Math.floor((minutes % 1440) / 60)
   var mins = minutes % 60
@@ -155,8 +161,8 @@ function durationParts(minutes) {
   return [{ value: mins, unit: "m" }]
 }
 
-function shortDuration(minutes) {
-  return durationParts(minutes).map(function(p) { return p.value + p.unit }).join("")
+function shortDuration(minutes, estimated) {
+  return durationParts(minutes, estimated).map(function(p) { return p.value + p.unit }).join("")
 }
 
 function clock(minutes, now) {
@@ -174,6 +180,7 @@ function timeLabel(state) {
 }
 
 function etaLabel(t, now) {
+  if (t.minutes_estimated === true) return "estimate from pack drain"
   if (t.state === "charging") return "full ≈ " + clock(t.minutes, now)
   if (t.state === "discharging") return "empty ≈ " + clock(t.minutes, now)
   return "holding steady"
@@ -254,7 +261,7 @@ function runtimeAtLoad(t) {
 function barSample(id, t, unitName) {
   if (id === "soc") return isNumber(t.soc) ? t.soc + "%" : "—"
   if (id === "time") {
-    var time = shortDuration(t.minutes)
+    var time = shortDuration(t.minutes, t.minutes_estimated)
     if (!time) return "—"
     return (t.state === "charging" ? "↑ " : "↓ ") + time
   }
