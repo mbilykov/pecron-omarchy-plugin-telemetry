@@ -19,6 +19,7 @@ Column {
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
+  readonly property var cloudUsage: Model.cloudUsage(telemetry)
 
   spacing: Style.space(14)
 
@@ -89,6 +90,41 @@ Column {
         font.pixelSize: Style.font.body
       }
 
+      // Cloud requests made today, of the daily limit, then a separator.
+      Row {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: page.cloudUsage !== null
+        spacing: Style.space(6)
+
+        Row {
+          Text {
+            textFormat: Text.PlainText
+            text: page.cloudUsage ? String(page.cloudUsage.used) : ""
+            color: page.cloudUsage && page.cloudUsage.near ? page.theme.warning : page.fg
+            font.family: page.theme.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            text: page.cloudUsage ? "/" + page.cloudUsage.limit : ""
+            color: page.fg
+            opacity: 0.6
+            font.family: page.theme.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          text: "·"
+          color: page.fg
+          opacity: 0.45
+          font.family: page.theme.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+      }
+
       Text {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
@@ -107,7 +143,8 @@ Column {
 
       PanelToolTip {
         visible: linkHover.containsMouse
-        text: Model.linkTooltip(page.telemetry.transport, page.station.online, page.station.updatedAt, page.station.now)
+        text: Model.linkTooltip(page.telemetry.transport, page.station.online, page.station.updatedAt, page.station.now,
+          page.cloudUsage)
       }
     }
 

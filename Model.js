@@ -96,6 +96,18 @@ function transportModes(hasCloud) {
   return TRANSPORT_MODES.filter(function(mode) { return mode.id !== "cloud" || hasCloud })
 }
 
+// From this many cloud requests a day the count turns the warning colour:
+// the cloud stops answering for a while once the limit is spent.
+var CLOUD_WARN_REQUESTS = 1000
+
+// Cloud requests this computer made today against the account's daily limit,
+// while readings come through the cloud: { used, limit, near }, or null.
+function cloudUsage(t) {
+  if (t.transport !== "cloud") return null
+  if (typeof t.cloud_requests !== "number" || typeof t.cloud_limit !== "number") return null
+  return { used: t.cloud_requests, limit: t.cloud_limit, near: t.cloud_requests >= CLOUD_WARN_REQUESTS }
+}
+
 function transportModeHint(mode, hasBluetooth, hasCloud) {
   if (mode === "wifi") return "Wi-Fi only"
   if (mode === "bluetooth") return "Bluetooth only, within about 10 m"
@@ -118,9 +130,12 @@ function linkIcon(transport, online) {
   return String.fromCodePoint(transportInfo(transport).icon)
 }
 
-function linkTooltip(transport, online, updatedAt, now) {
+function linkTooltip(transport, online, updatedAt, now, usage) {
   if (!online) return updatedAt ? "Not connected · last reading " + shortAge(updatedAt, now) : "Not connected"
-  return "Connected via " + transportInfo(transport).label + " · updated " + shortAge(updatedAt, now)
+  var text = "Connected via " + transportInfo(transport).label + " · updated " + shortAge(updatedAt, now)
+  if (!usage) return text
+  return text + "\n" + usage.used + " of " + usage.limit + " cloud requests used today"
+    + (usage.near ? ", close to the limit" : "")
 }
 
 function acDetail(t) {
