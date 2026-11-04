@@ -345,23 +345,29 @@ function unitSetting(value) {
   return value === "kW" ? "kW" : "W"
 }
 
-// shell.json keeps the bar items as a list of ids; the panel works with a map.
-// A value that isn't a list falls back to the default, but an empty list is a
-// real choice: the bar shows only the icon. A list read back from shell.json
-// arrives as a Qt sequence, which Array.isArray rejects, so any array-like
-// value counts.
-function barChoice(value) {
+// The bar items, as the ids shell.json keeps, in the order they were added:
+// each one ticked goes to the right of the others. A value that isn't a list
+// falls back to the default, but an empty list is a real choice: the bar
+// shows only the icon. A list read back from shell.json arrives as a Qt
+// sequence, which Array.isArray rejects, so any array-like value counts, and
+// it is copied into a plain array. Unknown and repeated ids are dropped.
+function barOrder(value) {
   var listLike = value !== null && typeof value === "object" && typeof value.length === "number"
   var ids = listLike ? value : DEFAULT_BAR_ITEMS
-  var chosen = {}
-  for (var i = 0; i < ids.length; i++) chosen[ids[i]] = true
-  return chosen
+  var known = BAR_ITEMS.map(function(item) { return item.id })
+  var order = []
+  for (var i = 0; i < ids.length; i++) {
+    var id = String(ids[i])
+    if (known.indexOf(id) >= 0 && order.indexOf(id) < 0) order.push(id)
+  }
+  return order
 }
 
-function barItemList(chosen) {
-  return BAR_ITEMS
-    .filter(function(item) { return chosen[item.id] === true })
-    .map(function(item) { return item.id })
+// The order after ticking or unticking one item: a new one goes last.
+function toggledBarItems(order, id) {
+  var next = order.filter(function(other) { return other !== id })
+  if (next.length === order.length) next.push(id)
+  return next
 }
 
 function power(w, unitName) {
@@ -417,12 +423,10 @@ function barSample(id, t, unitName) {
   return part.icon ? part.icon + " " + part.text : part.text
 }
 
-// The bar's values from the chosen items, in BAR_ITEMS order. Empty when none
-// is chosen, so the caller can fall back to the icon.
-function barParts(t, chosen, unitName) {
-  return BAR_ITEMS
-    .filter(function(item) { return chosen[item.id] === true })
-    .map(function(item) { return barPart(item.id, t, unitName) })
+// The bar's values, in the order they were added. Empty when none is
+// chosen, so the caller can fall back to the icon.
+function barParts(t, order, unitName) {
+  return order.map(function(id) { return barPart(id, t, unitName) })
 }
 
 function stateArrow(state, online) {

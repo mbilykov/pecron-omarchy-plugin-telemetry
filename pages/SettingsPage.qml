@@ -206,7 +206,7 @@ Column {
         label: modelData.label
         hint: modelData.hint
         sample: Model.barSample(modelData.id, page.telemetry, page.prefs.powerUnit)
-        checked: page.prefs.barItems[modelData.id] === true
+        checked: page.prefs.barItems.indexOf(modelData.id) >= 0
         last: index === Model.BAR_ITEMS.length - 1
         onToggled: page.prefs.toggleBarItem(modelData.id)
       }

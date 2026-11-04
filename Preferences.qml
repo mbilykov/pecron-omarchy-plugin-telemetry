@@ -14,7 +14,8 @@ QtObject {
   readonly property string layout: Model.layoutSetting(host.setting("layout", Model.DEFAULT_LAYOUT))
   readonly property string powerUnit: Model.unitSetting(host.setting("powerUnit", "W"))
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
-  readonly property var barItems: Model.barChoice(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
+  // Ids in the order they were added; see Model.barOrder.
+  readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
 
   // Applied locally first so the panel redraws on the click itself; the
   // shell.json write comes back through the bar as the same value. Without a
@@ -30,9 +31,6 @@ QtObject {
   }
 
   function toggleBarItem(id) {
-    var next = {}
-    for (var key in prefs.barItems) next[key] = prefs.barItems[key]
-    next[id] = !next[id]
-    save({ barItems: Model.barItemList(next) })
+    save({ barItems: Model.toggledBarItems(prefs.barItems, id) })
   }
 }

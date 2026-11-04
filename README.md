@@ -114,7 +114,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `layout` | `"a2"` | Panel layout. Only `a2`, Battery first, exists so far. |
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
-| `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`. An empty list leaves the icon. |
+| `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`, left to right in this order. Ticking one in settings adds it on the right. An empty list leaves the icon. |
 
 A fault the station reports, such as Fan Failure or Inverter Output Overload,
 shows as a red banner at the top of the panel, with what to do about it, and
