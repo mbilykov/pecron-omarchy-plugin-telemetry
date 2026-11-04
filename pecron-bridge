@@ -185,6 +185,12 @@ WRITE_ATTEMPTS = 8
 WIFI_ATTEMPTS_BEFORE_BLE = 2
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+# The station's fault alarm, an ENUM sent only while a fault is on, and the
+# device status meaning it is protecting itself. Fault names come from the
+# product's TSL, saved at setup as fault_labels: they differ between models,
+# so vendored FAULT_ALARM_LABELS, for a WB12200, does not fit an F3000.
+FAULT_CODE = "FAULT_ALARM_ENUM"
+PROTECTION_STATUS = 5
 # Ratings from the spec sheet, per model, in watts. The station reports none of
 # them. rated_w is the inverter's continuous output, peak_w its 5 s surge, and
 # the input limits are for the AC inlet and the XT60 solar port.
@@ -1326,10 +1332,27 @@ class Station:
         if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
             # How the reading arrived, for the panel's connection mark.
             reading = {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
+            reading.update(self.faults(kv))
             if read_at is not None:
                 reading["read_at"] = round(read_at, 3)
             return reading
         return None
+
+    def faults(self, kv):
+        """Active fault alarms by name, and whether the station is in
+        protection mode."""
+        raw = kv.get(FAULT_CODE)
+        codes =raw if isinstance(raw, list) else [] if raw in (None, "") else [raw]
+        labels = self.device.get("fault_labels") or {}
+        names = []
+        for code in codes:
+            try:
+                code = int(code)
+            except (TypeError, ValueError):
+                pass
+            # Not "code": the station's screen shows its own, other numbers.
+            names.append(labels.get(str(code)) or f"Unknown fault (alarm {code})")
+        return {"faults": names, "protection": kv.get("device_status_hm") == PROTECTION_STATUS}
 
     def write(self, code, on):
         """Send through the first transport that takes it. Another transport
@@ -1416,6 +1439,25 @@ def cloud_call(function, *args):
         return function(*args)
     except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
         raise SetupError("network", "cannot reach the Pecron cloud; check the internet connection") from error
+
+
+def fault_labels(token, region, product_key):
+    """The product's fault alarm names by code, from its full TSL, which the
+    vendored get_product_tsl leaves out. {} when they can't be had."""
+    request = urllib.request.Request(
+        region["base_url"] + f"/v2/binding/enduserapi/productTSL?pk={product_key}"
+    )
+    request.add_header("Authorization", token)
+    try:
+        with urllib.request.urlopen(request, timeout=CLOUD_TIMEOUT) as response:
+            data = json.loads(response.read()).get("data") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    for prop in data.get("properties") or []:
+        if prop.get("code") == FAULT_CODE:
+            return {str(spec["value"]): spec["name"] for spec in prop.get("specs") or []
+                    if "value" in spec and spec.get("name")}
+    return {}
 
 
 def account_devices(devices):
@@ -1774,6 +1816,7 @@ class Setup:
 
         progress("Fetching the station's key")
         controls = cloud_call(self.cloud.get_product_tsl, token, region, product_key)
+        faults = fault_labels(token, region, product_key)
         try:
             auth_key = cloud_call(self.cloud.get_auth_key, token, region, product_key, device_key)
         except RuntimeError as error:
@@ -1787,6 +1830,8 @@ class Setup:
             "region": region_id,
             "tsl_cache": controls or self.constants.DEFAULT_CONTROLS,
         }
+        if faults:
+            device["fault_labels"] = faults
         reading = {}
         if not lan_ip:
             try:
