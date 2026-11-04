@@ -6,7 +6,7 @@ import "../components"
 import "../Model.js" as Model
 
 // Connects a station from the panel, as pecron-monitor's --setup does: sign
-// in, pick the station, give its IP. Each step is one run of
+// in, pick the station, find it on the network or take its IP. Each step is one run of
 // `pecron-bridge setup`, with the request on stdin so the password never
 // becomes a process argument.
 Column {
@@ -26,22 +26,24 @@ Column {
   property var devices: []
   property var chosen: null
   property string region: Model.DEFAULT_REGION
+  // The IP field shows once a search has failed, or on request.
+  property bool manualIp: false
 
   readonly property color fg: theme.foreground
   // What takes the keyboard when the panel opens on this step.
   readonly property Item focusItem: step === "login" ? emailField
     : step === "key" ? keyField
-    : step === "ip" ? ipField
+    : step === "ip" && page.manualIp ? ipField
     : null
 
   spacing: Style.space(14)
 
   Keys.onEscapePressed: page.closeRequested()
 
-  function send(request) {
+  function send(request, label) {
     if (page.busy) return
     page.busy = true
-    page.sentStep = request.step
+    page.sentStep = label || request.step
     page.errorText = ""
     page.errorKind = ""
     setupProc.payload = JSON.stringify(request)
@@ -56,23 +58,30 @@ Column {
     page.send({ step: "find", device_key: keyField.text })
   }
 
-  function connect(force) {
+  // With no IP the bridge searches the network for the station.
+  function connect(ip, force) {
     if (!page.chosen) return
     page.send({
       step: "connect",
       device_key: page.chosen.device_key,
       product_key: page.chosen.product_key,
       name: page.chosen.name,
-      lan_ip: ipField.text,
+      lan_ip: ip,
       force: force === true
-    })
+    }, ip === "" ? "search" : "connect")
+  }
+
+  function search() {
+    page.connect("", false)
   }
 
   function choose(device) {
     page.chosen = device
+    page.manualIp = false
     page.errorText = ""
     page.errorKind = ""
     page.step = "ip"
+    page.search()
   }
 
   function goTo(step) {
@@ -99,6 +108,7 @@ Column {
       page.errorText = result.error || "Setup failed"
       page.errorKind = result.setup || result.store || ""
       if (page.errorKind === "session") page.step = "login"
+      if (sent === "search") page.manualIp = true
       return
     }
     if (sent === "login" || sent === "find") {
@@ -110,7 +120,7 @@ Column {
       var next = Model.stepForDevices(list)
       if (next === "ip") page.choose(list[0])
       else page.goTo(next)
-    } else if (sent === "connect") {
+    } else if (sent === "connect" || sent === "search") {
       page.station.setupFinished(raw)
       page.reset()
     }
@@ -120,6 +130,7 @@ Column {
     page.step = "login"
     page.devices = []
     page.chosen = null
+    page.manualIp = false
     page.errorText = ""
     page.errorKind = ""
     passwordField.text = ""
@@ -176,7 +187,7 @@ Column {
       Caption {
         theme: page.theme
         text: page.step === "login" ? "1 / 3 · SIGN IN"
-          : page.step === "ip" ? "3 / 3 · ADDRESS"
+          : page.step === "ip" ? "3 / 3 · NETWORK"
           : "2 / 3 · STATION"
       }
     }
@@ -327,40 +338,63 @@ Column {
 
     Note {
       theme: page.theme
-      text: "Enter the station's IP address on your Wi-Fi. Your router's list of clients shows it; reserve it there so it does not change."
+      text: page.manualIp
+        ? "Enter the station's IP address on your Wi-Fi. Your router's list of clients shows it; reserve it there so it does not change."
+        : "The station is looked for on this computer's network. It needs to be on and on the same Wi-Fi."
     }
 
     TextField {
       id: ipField
+      visible: page.manualIp
       width: parent.width
       foreground: page.fg
       placeholderText: "192.168.0.200"
       inputMethodHints: Qt.ImhPreferNumbers
       enabled: !page.busy
-      onAccepted: page.connect(false)
+      onAccepted: page.connect(ipField.text, false)
+      onVisibleChanged: if (visible) Qt.callLater(forceActiveFocus)
     }
 
     Row {
       spacing: Style.space(8)
+      visible: !page.busy
 
       Button {
+        visible: page.manualIp
         text: "Connect"
         bordered: true
         focusable: true
         foreground: page.fg
         fontFamily: page.theme.fontFamily
-        onClicked: page.connect(false)
+        onClicked: page.connect(ipField.text, false)
       }
 
       // The station may simply be off; its key is worth keeping anyway.
       Button {
-        visible: page.errorKind === "unreachable"
+        visible: page.manualIp && page.errorKind === "unreachable"
         text: "Save anyway"
         bordered: true
         focusable: true
         foreground: page.fg
         fontFamily: page.theme.fontFamily
-        onClicked: page.connect(true)
+        onClicked: page.connect(ipField.text, true)
+      }
+
+      Button {
+        text: "Search again"
+        bordered: true
+        focusable: true
+        foreground: page.fg
+        fontFamily: page.theme.fontFamily
+        onClicked: page.search()
+      }
+
+      Button {
+        visible: !page.manualIp
+        text: "Enter IP"
+        foreground: page.fg
+        fontFamily: page.theme.fontFamily
+        onClicked: page.manualIp = true
       }
     }
   }

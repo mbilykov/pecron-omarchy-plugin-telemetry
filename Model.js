@@ -317,5 +317,6 @@ function setupBusyText(step) {
   if (step === "login") return "Signing in…"
   if (step === "find") return "Looking the Device Key up…"
   if (step === "connect") return "Fetching the key and reaching the station…"
+  if (step === "search") return "Fetching the key and looking for the station on your network…"
   return "Working…"
 }
