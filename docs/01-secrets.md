@@ -9,20 +9,25 @@ protected only by mode 600. The file's name, IP and control map are not secret.
 
 ## Design
 
-Secrets go through one small store interface with two backends. The first
-available one is used, and the choice is saved so it never changes silently:
+Secrets go through one small store interface with two backends. A new config
+takes the first one that is available and encrypts, and the choice is saved so
+it never changes silently:
 
 | Order | Backend | Available on |
 |-------|---------|--------------|
 | 1 | Secret Service, through `secret-tool` | Any provider of the API: gnome-keyring, KWallet, KeePassXC |
 | 2 | `systemd-creds --user` | systemd with user credentials, using the TPM when there is one |
 
-gnome-keyring is in Omarchy's base packages, so most installs use backend 1. A
-machine without it falls back to backend 2. `systemd-creds --user` was tested with
-dummy data on this laptop (systemd 262, with a TPM): the round trip works.
+A keyring only encrypts when it has a password. Omarchy sets up gnome-keyring's
+default keyring without one, so you log in with no prompt, and gnome-keyring
+then writes that keyring to `~/.local/share/keyrings/` as plain text. The
+bridge tells the two apart by the file's start, `GnomeKeyring` for an
+encrypted file and `[keyring]` for a plain one, and on such a setup a new
+config uses `systemd-creds`. A keyring it can't inspect, such as KWallet or
+KeePassXC, counts as encrypted.
 
-If neither is available, the bridge refuses and explains. It does not fall back
-to plain text.
+If no store is available, the bridge refuses and explains. If only a keyring
+with no password is, it is used, still apart from `config.yaml`.
 
 | Secret | Stored when |
 |--------|-------------|
@@ -51,6 +56,12 @@ Steps, all done:
 
 ## How it works
 
+- `pecron-bridge secret-store systemd-creds` moves an existing config's
+  secrets: it copies them, reads them back, switches `secret_store`, and only
+  then deletes them from the old store, for a config made before the bridge
+  checked whether the keyring encrypts. Reading the key from `systemd-creds`
+  takes about 0.7 s a poll with the TPM.
+
 - The chosen backend is saved as `secret_store` in `config.yaml`, as
   `secret-service` or `systemd-creds`. If that backend is unavailable later, the
   bridge reports it and does not try the other one.
@@ -69,7 +80,7 @@ Steps, all done:
 
 ## What this protects
 
-Secrets are encrypted at rest. A copied disk, backup or config file does not
+Secrets are encrypted at rest, unless they sit in a keyring with no password. A copied disk, backup or config file does not
 expose them. With `systemd-creds` they are also tied to the machine, so after
 moving to a new computer you sign in again.
 

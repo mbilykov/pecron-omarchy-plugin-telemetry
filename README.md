@@ -29,7 +29,8 @@ only be fetched from the Pecron cloud.
    station:
    1. **Sign in** with your Pecron app email and password, and pick the region.
       An account made with Google or Apple sign-in needs a password set in the
-      Pecron app first.
+      Pecron app first. Tick Also use the Pecron cloud to keep the account for
+      [the cloud](#the-cloud) right away.
    2. **Station.** With one station on the account this step is skipped. With
       several, you pick one. With none, you enter its Device Key (Pecron app:
       Device → ⚙️ → Device Info) and the plugin looks it up.
@@ -40,9 +41,9 @@ only be fetched from the Pecron cloud.
       With a typed IP, Save anyway keeps the setup for a station that is off
       right now.
 
-The password is sent once, over the bridge's stdin, and is not saved. Between
-the steps only the cloud session is kept, in the keyring, and it is dropped
-when the station is connected.
+The password is sent once, over the bridge's stdin, and is not saved unless you
+ticked Also use the Pecron cloud. Between the steps only the cloud session is
+kept, in the secret store, and it is dropped when the station is connected.
 
 To connect another station, or start over, open the cog and use Disconnect
 station. It removes the config and the station's key.
@@ -64,15 +65,20 @@ station's IP, name, device and product keys, region and control map, and the
 name of the secret store, but not your account email or password.
 
 The station's `auth_key` gives control of the station on your network, so it goes
-to an encrypted secret store instead, the first one available:
+to an encrypted secret store instead, the first one available that encrypts:
 
 1. The Secret Service keyring (gnome-keyring, which Omarchy ships, KWallet or
    KeePassXC), through `secret-tool`. Look for "Pecron … auth_key" in Seahorse.
 2. `systemd-creds --user`, as files in `~/.config/pecron/secrets/`, tied to this
-   machine.
+   machine and its TPM.
 
-The choice is saved in `secret_store` and never changes by itself. With neither
-available, setup refuses rather than write the key in plain text.
+Omarchy's keyring has no password, so you log in without a prompt, and a
+keyring with no password is stored as plain text. The plugin notices and uses
+`systemd-creds` instead. A config from an earlier version that keeps them in
+such a keyring can move them with `./pecron-bridge secret-store systemd-creds`.
+
+The choice is saved in `secret_store` and never changes by itself. With no
+store available, setup refuses rather than write the key in plain text.
 
 A config from an earlier version still has `auth_key` in plain text, and the
 widget shows Key missing until you move it:
@@ -209,6 +215,7 @@ as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge cloud disable # forget the account
 ./pecron-bridge forget        # remove the config and the station's key
 ./pecron-bridge unlock        # show the keyring's password prompt
+./pecron-bridge secret-store systemd-creds # move the secrets, e.g. off a keyring with no password
 ```
 
 Each run prints one JSON object and exits non-zero on failure. `setup` is the
