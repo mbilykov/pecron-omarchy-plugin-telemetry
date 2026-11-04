@@ -84,7 +84,7 @@ them, change the setting in the Pecron app and read the value back.
 | Energy to full | (100 − charge) × capacity | Wh missing until full. |
 | Battery power | pack V × pack A | W into or out of the pack (sample: about −39 W). The most reliable sign of charging or discharging. |
 | State | sign of battery power | Charging, discharging or idle. See [Notes](#notes). |
-| Time, in context | `remain_time` or `remain_charging_time` by state | Already in the bridge. |
+| Time, in context | `remain_time` or `remain_charging_time` by state | Already in the bridge. Own estimate on a slow drain, see [Notes](#notes). |
 | Empty at / full at | now + minutes | Clock time, such as "≈ 14:36". |
 | Self-consumption | battery power + input − output | Inverter and station overhead (sample: about 29 W with AC on). Noisy, because the readings are not taken at the same instant. |
 | Inverter efficiency | output / (output + self-consumption) | Meaningful only under real load. |
@@ -112,6 +112,15 @@ about 29 W of inverter idle draw, not from the output reading.
 state from the sign of the pack current, with a 0.2 A dead band, and falls back
 to comparing input with output only when there is no current reading. Comparing
 input with output alone reported `idle` under a small load and hid the runtime.
+
+**A slow drain gets the bridge's own estimate.** With every output off, an
+F3000LFP at 96 % drew about −0.05 A (≈ 3 W) from the pack, inside the 0.2 A dead
+band, yet reported `remain_time` = 6000 min. 2949 Wh over 100 h would be about
+30 W, ten times the real drain, so 6000 looks like the station's ceiling. When
+the pack drains inside the dead band, or `remain_time` is at 6000, the bridge
+reports `discharging` with stored energy / pack drain as `minutes` and sets
+`minutes_estimated`. The panel rounds that to its leading unit, such as ~46d, and
+says it is an estimate. Drains under 0.5 W stay idle as noise.
 
 **Still to confirm on the F3000:**
 
