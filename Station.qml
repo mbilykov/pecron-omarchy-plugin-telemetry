@@ -131,6 +131,31 @@ Item {
     ipModeProc.running = true
   }
 
+  // "auto", "wifi" or "bluetooth"; see `pecron-bridge transport`. Choosing
+  // Bluetooth may first scan for the station, which takes a few seconds.
+  property bool transportBusy: false
+  property string transportError: ""
+
+  function setTransport(mode) {
+    if (transportProc.running) return
+    station.transportBusy = true
+    station.transportError = ""
+    transportProc.command = station.bridgeCommand(["transport", mode])
+    transportProc.running = true
+  }
+
+  function handleTransport(raw) {
+    station.transportBusy = false
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      station.transportError = result.error || "Bridge failed"
+      return
+    }
+    station.telemetry = Object.assign({}, station.telemetry,
+      { transport_mode: result.transport_mode, bluetooth: result.bluetooth })
+    station.refresh()
+  }
+
   function handleIpMode(raw) {
     var result = Model.parseResult(raw)
     if (!result.ok) {
@@ -202,6 +227,11 @@ Item {
     id: forgetProc
     command: station.bridgeCommand(["forget"])
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleForget(text) }
+  }
+
+  Process {
+    id: transportProc
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleTransport(text) }
   }
 
   Process {

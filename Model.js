@@ -83,6 +83,20 @@ var TRANSPORTS = {
   cloud: { icon: 0xF015F, label: "the cloud" }      // cloud
 }
 
+// The connection choices in settings, as `pecron-bridge transport` takes them.
+var TRANSPORT_MODES = [
+  { id: "auto", name: "Auto" },
+  { id: "wifi", name: "Wi-Fi" },
+  { id: "bluetooth", name: "Bluetooth" }
+]
+
+function transportModeHint(mode, hasBluetooth) {
+  if (mode === "wifi") return "Wi-Fi only"
+  if (mode === "bluetooth") return "Bluetooth only, within about 10 m"
+  return hasBluetooth ? "Wi-Fi first, Bluetooth when it does not answer"
+    : "Wi-Fi; Bluetooth is looked for when picked"
+}
+
 function transportInfo(transport) {
   return TRANSPORTS[transport] || TRANSPORTS.wifi
 }

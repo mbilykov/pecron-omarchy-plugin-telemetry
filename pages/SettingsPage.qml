@@ -212,6 +212,47 @@ Column {
     title: "STATION"
     width: parent.width
 
+    Item {
+      width: parent.width
+      implicitHeight: transportRow.implicitHeight
+
+      Text {
+        anchors.left: parent.left
+        anchors.right: transportRow.left
+        anchors.rightMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: page.station.transportBusy ? "Looking for it over Bluetooth…"
+          : page.station.transportError !== "" ? page.station.transportError
+          : Model.transportModeHint(page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true)
+        color: page.station.transportError !== "" && !page.station.transportBusy ? page.theme.warning : page.fg
+        opacity: page.station.transportError !== "" && !page.station.transportBusy ? 1 : 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        wrapMode: Text.Wrap
+      }
+
+      Row {
+        id: transportRow
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+
+        Repeater {
+          model: Model.TRANSPORT_MODES
+
+          Choice {
+            required property var modelData
+            theme: page.theme
+            width: Style.space(84)
+            name: modelData.name
+            centered: true
+            selected: (page.telemetry.transport_mode || "auto") === modelData.id
+            onPicked: if (!page.station.transportBusy) page.station.setTransport(modelData.id)
+          }
+        }
+      }
+    }
+
     CheckRow {
       theme: page.theme
       width: parent.width
