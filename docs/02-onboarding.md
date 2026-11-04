@@ -93,8 +93,6 @@ Where the console wizard asks more, the panel asks less:
 
 ## Open questions
 
-- Google and Apple sign-in accounts have no password until one is set in the
-  Pecron app. The form should say so when sign-in fails.
 - Which devices the device list returns for a shared station, and whether that
   account can fetch `auth_key`. Needs testing.
 - Supporting several stations. The first version keeps one.
