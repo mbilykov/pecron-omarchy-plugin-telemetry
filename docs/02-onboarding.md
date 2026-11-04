@@ -1,6 +1,7 @@
 # Part 2: Device onboarding
 
-Status: done, with the IP typed in; finding it is [discovery](03-discovery.md).
+Status: done. The station is searched for on the network during setup, or its
+IP typed in; finding it again when the IP changes is [discovery](03-discovery.md).
 
 ## Before
 
@@ -46,14 +47,16 @@ After this the plugin needs no internet for local use.
 |------|---------|------|
 | `login` | `email`, `password`, `region` | Signs in, keeps the cloud session in the secret store, and lists the account's stations |
 | `find` | `device_key` | Checks the key against every product in the catalog, as `--setup`'s auto-detect does, for a station the account does not list |
-| `connect` | `device_key`, `product_key`, `name`, `lan_ip`, `force` | Fetches the control map and `auth_key`, reads the station at the IP, then saves the config and key and drops the session |
+| `connect` | `device_key`, `product_key`, `name`, `lan_ip`, `force` | Fetches the control map and `auth_key`, finds the station or reads it at the IP, then saves the config and key and drops the session |
 
 - The session is a secret too: it is filed under `device=account`,
   `kind=session`. Steps after `login` use it, so the panel can forget the
   password as soon as `login` answers. An expired or missing session sends the
   panel back to sign-in.
-- `connect` saves nothing until the station answers at the IP, so a typo can be
-  fixed and retried. With `force` it saves without trying, for a station that is
+- `connect` without `lan_ip` searches the network, as below. The panel starts
+  there and shows the IP field only when the search fails.
+- `connect` saves nothing until the station answers, so a typo can be fixed and
+  retried. With `force` and an IP it saves without trying, for a station that is
   off.
 - When the product's control map can't be fetched, pecron-monitor's
   `DEFAULT_CONTROLS` are saved instead, as `--setup` does.
@@ -64,6 +67,21 @@ After this the plugin needs no internet for local use.
   the setup page instead of readings.
 - `forget` deletes only what the config names: its station's key and any
   unfinished session. Another config's secrets stay.
+
+### Search
+
+- Only the network of the default route's interface is searched, so Docker
+  bridges and VPNs are skipped. It must be a private network, and one wider
+  than 1024 addresses is narrowed to the /24 around this computer.
+- Every host with TCP 6607 open is a candidate, probed 64 at a time. A candidate
+  counts only when it completes the handshake with this station's `auth_key`
+  and sends a reading, so another device with the port open is never taken for
+  the station.
+- On a home /24 with the station on, the search took about 6 s. A
+  candidate that refuses the key costs about ten more, for the retry.
+- pecron-monitor's `lan_scan.py` is not vendored: it prints to stdout, always
+  assumes a /24, and falls back to scanning `192.168.1.0/24` when it can't find
+  the local address.
 
 Where the console wizard asks more, the panel asks less:
 

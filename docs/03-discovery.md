@@ -4,8 +4,12 @@ Status: planned. Requires [device onboarding](02-onboarding.md).
 
 ## Today
 
-The IP is fixed in `lan_ip`. If it changes, the widget stays Offline until the
-file is edited.
+Setup already searches the network once, when the panel connects a station:
+see "Search" in [onboarding](02-onboarding.md). The bridge's `find_station`
+does it, with the home-network and handshake safeguards below.
+
+After that the IP is fixed in `lan_ip`. If it changes, the widget stays Offline
+until the file is edited or the station is connected again.
 
 ## Plan
 
@@ -41,8 +45,9 @@ In `auto` mode:
 
 ## Bridge changes
 
-Vendor `lan_scan.py`, which has `_scan_lan_for_pecron` and `discover_devices`.
-Check that it can be limited to a given subnet.
+Reuse `find_station`, which already scans only the default route's private
+network and confirms the station by handshake. Still missing: recording the
+home network at setup, the rate limit, and saving the new IP.
 
 ## Open question
 

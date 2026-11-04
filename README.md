@@ -10,7 +10,8 @@ your keyring. Automatic discovery, Bluetooth and cloud are planned: see the
 
 ## Connect a station
 
-You need the station on your Wi-Fi, its IP address, and your Pecron account.
+You need the station on your Wi-Fi, this computer on the same network, and your
+Pecron account.
 Internet is needed only for this setup, because the station's `auth_key` can
 only be fetched from the Pecron cloud.
 
@@ -31,9 +32,10 @@ only be fetched from the Pecron cloud.
    2. **Station.** With one station on the account this step is skipped. With
       several, you pick one. With none, you enter its Device Key (Pecron app:
       Device → ⚙️ → Device Info) and the plugin looks it up.
-   3. **Address.** Enter the station's IP, from your router's client list.
-      Connect fetches the key and checks that the station answers there. If it
-      is off right now, Save anyway keeps the setup.
+   3. **Network.** The plugin fetches the station's key and looks for it on
+      this computer's network. If it is not found, enter its IP from your
+      router's client list, or Search again. With a typed IP, Save anyway keeps
+      the setup for a station that is off right now.
 
 The password is sent once, over the bridge's stdin, and is not saved. Between
 the steps only the cloud session is kept, in the keyring, and it is dropped
