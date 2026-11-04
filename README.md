@@ -3,56 +3,60 @@
 Bar widget for a Pecron power station: charge in the bar, and a panel with
 telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
-It works over local Wi-Fi only (TCP 6607), and the first connection still needs
-a one-time run of pecron-monitor. The station's key is kept encrypted in your
-keyring. Sign-in from the panel, automatic discovery, Bluetooth and cloud are
-planned: see the [roadmap](docs/roadmap.md).
+It works over local Wi-Fi only (TCP 6607). You connect a station by signing in
+to your Pecron account from the panel once, and its key is kept encrypted in
+your keyring. Automatic discovery, Bluetooth and cloud are planned: see the
+[roadmap](docs/roadmap.md).
 
 ## Connect a station
 
-You need the station on your Wi-Fi, its Device Key (Pecron app: Device → ⚙️ →
-Device Info) and your Pecron account. Internet is needed only for this setup,
-because the station's `auth_key` can only be fetched from the Pecron cloud.
+You need the station on your Wi-Fi, its IP address, and your Pecron account.
+Internet is needed only for this setup, because the station's `auth_key` can
+only be fetched from the Pecron cloud.
 
-1. Install the plugin:
+1. Install the plugin and enable the widget:
 
    ```bash
    sudo pacman -S --needed python-pycryptodome python-yaml
    git clone <this repository> ~/.config/omarchy/plugins/michael.pecron
-   ```
-
-2. Run pecron-monitor's setup once to get the key:
-
-   ```bash
-   git clone https://github.com/attractify-logan/pecron-monitor.git ~/Work/pecron-monitor
-   cd ~/Work/pecron-monitor
-   python -m venv .venv
-   .venv/bin/pip install -e .
-   .venv/bin/pecron-monitor --setup
-   ```
-
-3. Import what the plugin needs, and check the connection:
-
-   ```bash
-   cd ~/.config/omarchy/plugins/michael.pecron
-   ./pecron-bridge import-config ~/Work/pecron-monitor/config.yaml
-   ./pecron-bridge status
-   ```
-
-   `status` should print `"ok": true`.
-
-4. Enable the widget:
-
-   ```bash
    omarchy-shell shell rescanPlugins
    omarchy plugin enable michael.pecron --section right
    ```
 
+2. Click the widget. With no station connected, the panel shows Connect a
+   station:
+   1. **Sign in** with your Pecron app email and password, and pick the region.
+      An account made with Google or Apple sign-in needs a password set in the
+      Pecron app first.
+   2. **Station.** With one station on the account this step is skipped. With
+      several, you pick one. With none, you enter its Device Key (Pecron app:
+      Device → ⚙️ → Device Info) and the plugin looks it up.
+   3. **Address.** Enter the station's IP, from your router's client list.
+      Connect fetches the key and checks that the station answers there. If it
+      is off right now, Save anyway keeps the setup.
+
+The password is sent once, over the bridge's stdin, and is not saved. Between
+the steps only the cloud session is kept, in the keyring, and it is dropped
+when the station is connected.
+
+To connect another station, or start over, open the cog and use Disconnect
+station. It removes the config and the station's key.
+
+### From pecron-monitor
+
+If pecron-monitor's `--setup` already ran, its config can be imported instead:
+
+```bash
+cd ~/.config/omarchy/plugins/michael.pecron
+./pecron-bridge import-config ~/Work/pecron-monitor/config.yaml
+./pecron-bridge status
+```
+
 ### What is stored
 
-`import-config` writes `~/.config/pecron/config.yaml` with mode 600. It holds the
-station's IP, name, device key and control map, and the name of the secret store,
-but not your account email or password.
+Setup writes `~/.config/pecron/config.yaml` with mode 600. It holds the
+station's IP, name, device and product keys, region and control map, and the
+name of the secret store, but not your account email or password.
 
 The station's `auth_key` gives control of the station on your network, so it goes
 to an encrypted secret store instead, the first one available:
@@ -63,7 +67,7 @@ to an encrypted secret store instead, the first one available:
    machine.
 
 The choice is saved in `secret_store` and never changes by itself. With neither
-available, `import-config` refuses rather than write the key in plain text.
+available, setup refuses rather than write the key in plain text.
 
 A config from an earlier version still has `auth_key` in plain text, and the
 widget shows Key missing until you move it:
@@ -74,10 +78,9 @@ widget shows Key missing until you move it:
 
 It removes the key from `config.yaml` only after reading it back from the store.
 
-pecron-monitor's own `config.yaml` does contain your email and password in plain
-text. The plugin does not use that file after the import. To remove them, delete
-the `email` and `password` lines or the whole file; you would need `--setup` again
-only for a new key.
+pecron-monitor's own `config.yaml`, if you used it, contains your email and
+password in plain text. The plugin does not use that file after the import. To
+remove them, delete the `email` and `password` lines or the whole file.
 
 ## Use
 
@@ -111,10 +114,10 @@ the plugin folder.
 |--------|---------|-----|
 | `"ok": true` | Connection works | Wait for the next poll, or middle-click the widget |
 | `station unreachable` | No answer at the saved IP | See below |
-| `cannot read ...config.yaml` | Not connected yet | Follow [Connect a station](#connect-a-station) |
+| `no station connected yet` | Not connected yet | Follow [Connect a station](#connect-a-station) |
 | `keyring is locked` | The panel shows Keyring locked | Unlock the login keyring, for example by logging in again or in Seahorse. The widget never asks for the password itself |
 | `auth_key is still in plain text` | Config from an earlier version | Run `./pecron-bridge migrate-secrets` |
-| `auth_key is not in the secret store` | The key was deleted from the keyring | Run `import-config` again |
+| `auth_key is not in the secret store` | The key was deleted from the keyring | Disconnect the station from the cog and connect it again |
 | `no Secret Service keyring` / `not available` | The saved store can't be reached | Start gnome-keyring, or install the one named in `secret_store` |
 | `missing Python module` | Dependency not installed | Install the packages from step 1 |
 
@@ -131,8 +134,8 @@ plugin does not search for it yet, so `station unreachable` is what you will see
 3. To stop this happening, reserve the IP for the station in your router (DHCP
    reservation).
 
-Running `import-config` again does not help on its own, because it copies the old
-IP from pecron-monitor's config.
+Disconnecting the station from the cog and connecting it again with the new IP
+works too, but needs the Pecron account and internet.
 
 ## Session limit
 
@@ -148,9 +151,12 @@ as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge status
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
+./pecron-bridge forget        # remove the config and the station's key
 ```
 
-Each run prints one JSON object and exits non-zero on failure.
+Each run prints one JSON object and exits non-zero on failure. `setup` is the
+panel's sign-in, one step per run with a JSON request on stdin; see the comment
+at the top of `pecron-bridge`.
 
 ## Development
 
@@ -164,7 +170,7 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `Station.qml` | The latest reading, polling the bridge, and the AC/DC switches |
 | `Preferences.qml` | The widget's settings, read from and saved to `shell.json` |
 | `Model.js` | Formatting and computed values, with no QML |
-| `pages/` | The readings page (layout A2) and the settings page |
+| `pages/` | The readings page (layout A2), the settings page and the setup page |
 | `components/` | Building blocks shared by the pages, and `Theme.qml` with their colors and sizes |
 
 ## Vendored code

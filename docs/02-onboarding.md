@@ -1,10 +1,10 @@
 # Part 2: Device onboarding
 
-Status: planned. Requires [encrypted secrets](01-secrets.md).
+Status: done, with the IP typed in; finding it is [discovery](03-discovery.md).
 
-## Today
+## Before
 
-Connecting needs a separate pecron-monitor install, its `--setup` wizard and
+Connecting needed a separate pecron-monitor install, its `--setup` wizard and
 `pecron-bridge import-config`.
 
 ## Plan
@@ -37,6 +37,41 @@ After this the plugin needs no internet for local use.
   from the shell's UI kit.
 - Clear the password from QML state as soon as the bridge answers.
 - Add a "Disconnect station" action backed by `forget`.
+
+## How it works
+
+`pecron-bridge setup` runs once per step, with one JSON request on stdin:
+
+| Step | Request | Does |
+|------|---------|------|
+| `login` | `email`, `password`, `region` | Signs in, keeps the cloud session in the secret store, and lists the account's stations |
+| `find` | `device_key` | Checks the key against every product in the catalog, as `--setup`'s auto-detect does, for a station the account does not list |
+| `connect` | `device_key`, `product_key`, `name`, `lan_ip`, `force` | Fetches the control map and `auth_key`, reads the station at the IP, then saves the config and key and drops the session |
+
+- The session is a secret too: it is filed under `device=account`,
+  `kind=session`. Steps after `login` use it, so the panel can forget the
+  password as soon as `login` answers. An expired or missing session sends the
+  panel back to sign-in.
+- `connect` saves nothing until the station answers at the IP, so a typo can be
+  fixed and retried. With `force` it saves without trying, for a station that is
+  off.
+- When the product's control map can't be fetched, pecron-monitor's
+  `DEFAULT_CONTROLS` are saved instead, as `--setup` does.
+- Failures carry a `setup` field: `login`, `network`, `session`, `devices`,
+  `unreachable` or `input`. A failed `login` names the Google and Apple sign-in
+  case.
+- `status` without a config answers `"configured": false`, and the panel shows
+  the setup page instead of readings.
+- `forget` deletes only what the config names: its station's key and any
+  unfinished session. Another config's secrets stay.
+
+Where the console wizard asks more, the panel asks less:
+
+- Picking several stations at once: the plugin keeps one.
+- Choosing auto-detect or a product from a list for a Device Key: the panel
+  always auto-detects, and asks only when several products match.
+- Poll interval, alerts, Home Assistant and the systemd service: not part of
+  the plugin, or already in its settings.
 
 ## Open questions
 

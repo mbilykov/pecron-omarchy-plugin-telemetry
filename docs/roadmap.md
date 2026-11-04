@@ -9,7 +9,7 @@ cloud.
 |---|------|--------|------------|
 | 0 | Local Wi-Fi telemetry and AC/DC control | Done | |
 | 1 | [Encrypted secrets](01-secrets.md) | Done | |
-| 2 | [Device onboarding](02-onboarding.md) | Planned | 1 |
+| 2 | [Device onboarding](02-onboarding.md) | Done | 1 |
 | 3 | [Automatic discovery](03-discovery.md) | Planned | 2 |
 | 4 | [Bluetooth and cloud transports](04-transports.md) | Planned | 1, 2 |
 
