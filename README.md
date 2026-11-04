@@ -4,9 +4,9 @@ Bar widget for a Pecron power station: charge in the bar, and a panel with
 telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
 It works over local Wi-Fi only (TCP 6607), and the first connection still needs
-a one-time run of pecron-monitor. Sign-in from the panel, automatic discovery,
-encrypted secrets, Bluetooth and cloud are planned: see the
-[roadmap](docs/roadmap.md).
+a one-time run of pecron-monitor. The station's key is kept encrypted in your
+keyring. Sign-in from the panel, automatic discovery, Bluetooth and cloud are
+planned: see the [roadmap](docs/roadmap.md).
 
 ## Connect a station
 
@@ -51,9 +51,28 @@ because the station's `auth_key` can only be fetched from the Pecron cloud.
 ### What is stored
 
 `import-config` writes `~/.config/pecron/config.yaml` with mode 600. It holds the
-station's IP, name, device key, control map and `auth_key`, but not your account
-email or password. `auth_key` is in plain text and gives control of the station
-on your network, so keep the file private.
+station's IP, name, device key and control map, and the name of the secret store,
+but not your account email or password.
+
+The station's `auth_key` gives control of the station on your network, so it goes
+to an encrypted secret store instead, the first one available:
+
+1. The Secret Service keyring (gnome-keyring, which Omarchy ships, KWallet or
+   KeePassXC), through `secret-tool`. Look for "Pecron … auth_key" in Seahorse.
+2. `systemd-creds --user`, as files in `~/.config/pecron/secrets/`, tied to this
+   machine.
+
+The choice is saved in `secret_store` and never changes by itself. With neither
+available, `import-config` refuses rather than write the key in plain text.
+
+A config from an earlier version still has `auth_key` in plain text, and the
+widget shows Key missing until you move it:
+
+```bash
+./pecron-bridge migrate-secrets
+```
+
+It removes the key from `config.yaml` only after reading it back from the store.
 
 pecron-monitor's own `config.yaml` does contain your email and password in plain
 text. The plugin does not use that file after the import. To remove them, delete
@@ -93,6 +112,10 @@ the plugin folder.
 | `"ok": true` | Connection works | Wait for the next poll, or middle-click the widget |
 | `station unreachable` | No answer at the saved IP | See below |
 | `cannot read ...config.yaml` | Not connected yet | Follow [Connect a station](#connect-a-station) |
+| `keyring is locked` | The panel shows Keyring locked | Unlock the login keyring, for example by logging in again or in Seahorse. The widget never asks for the password itself |
+| `auth_key is still in plain text` | Config from an earlier version | Run `./pecron-bridge migrate-secrets` |
+| `auth_key is not in the secret store` | The key was deleted from the keyring | Run `import-config` again |
+| `no Secret Service keyring` / `not available` | The saved store can't be reached | Start gnome-keyring, or install the one named in `secret_store` |
 | `missing Python module` | Dependency not installed | Install the packages from step 1 |
 
 ### If the IP changed

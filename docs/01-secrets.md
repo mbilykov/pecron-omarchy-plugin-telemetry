@@ -1,13 +1,14 @@
 # Part 1: Encrypted secrets
 
-Status: planned.
+Status: done for `auth_key`. The account email and password are stored the same
+way once the cloud transport exists.
 
-## Today
+## Before
 
-`~/.config/pecron/config.yaml` holds the station's `auth_key` in plain text,
+`~/.config/pecron/config.yaml` held the station's `auth_key` in plain text,
 protected only by mode 600. The file's name, IP and control map are not secret.
 
-## Plan
+## Design
 
 Secrets go through one small store interface with two backends. The first
 available one is used, and the choice is saved so it never changes silently:
@@ -39,7 +40,7 @@ Everything else stays in `config.yaml`.
 
 Either way, secrets travel over stdin and stdout, never as process arguments.
 
-Steps:
+Steps, all done:
 
 1. Add the store interface and both backends to the bridge.
 2. Read `auth_key` from the store, with a clear error if it is missing.
@@ -47,6 +48,24 @@ Steps:
    `config.yaml` and removes it from the file once reading it back from the store succeeds.
 4. Show a locked or unavailable store in the panel as its own state, not as
    Offline.
+
+## How it works
+
+- The chosen backend is saved as `secret_store` in `config.yaml`, as
+  `secret-service` or `systemd-creds`. If that backend is unavailable later, the
+  bridge reports it and does not try the other one.
+- Secrets are filed under the device key, or the station's name when there is
+  none.
+- `import-config` stores `auth_key` and reads it back before writing
+  `config.yaml`, so a failed store leaves no config behind.
+- `config.yaml` is rewritten through a temporary file in the same folder, so it
+  is never half-written or briefly readable by others.
+- Failures to read a secret add a `store` field to the bridge's JSON: `locked`,
+  `unavailable` or `missing`. The panel shows Keyring locked, No keyring or Key
+  missing with a lock icon, at once rather than after two polls, and does not
+  count it as a missed poll of the station.
+- Each store helper call times out after 10 s, so a stuck helper can't stall a
+  poll.
 
 ## What this protects
 
@@ -59,8 +78,16 @@ available, because such a program can ask for them too. The widget polls in the
 background, so this applies to any store that does not ask for a password on
 every read, including a custom vault.
 
+## Prompts
+
+`secret-tool lookup` asks to unlock a locked keyring, which a background poll
+must never do. So before each lookup the bridge reads the default collection's
+`Locked` property over D-Bus with `busctl`, which never prompts, and reports
+`locked` instead of looking up. Secrets are stored in the default collection,
+so that is the one checked.
+
 ## Open questions
 
-- Whether the keyring unlocks without a prompt at login on this setup, for
-  example after fingerprint or auto-login. A background poll must not trigger
-  password prompts.
+- Whether the keyring unlocks at login on this setup after fingerprint or
+  auto-login. If it does not, the panel shows Keyring locked until it is unlocked
+  some other way.
