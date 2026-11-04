@@ -2,7 +2,9 @@
 
 Everything the plugin can read from the station over local Wi-Fi, the settings
 it exposes, and the values we can compute from them. The field list comes from
-the station's TSL (`tsl_cache` in `~/.config/pecron/config.yaml`). The sample
+the station's TSL (`tsl_cache` in `~/.config/pecron/config.yaml`); units and
+ENUM names from the full TSL, which the cloud's `productTSL` returns and
+`tsl_cache` leaves out. The sample
 values are from one full read of an F3000LFP on 2026-11-03: 83 % charge, AC on,
 a load of about 10 W.
 
@@ -23,7 +25,7 @@ The bridge's `status` command currently passes on only part of this. See
 | AC output | `ac_data_output_hm.ac_output_power` | 0 | Power drawn from the AC outlets, W. |
 | AC voltage | `ac_data_output_hm.ac_output_voltage` | 229 | Voltage at the outlets, V. |
 | AC frequency | `ac_data_output_hm.ac_output_hz` | 49 | Frequency at the outlets, Hz. |
-| AC power factor | `ac_data_output_hm.ac_output_pf` | 0 | Power factor of the load. 0 at no load; scale (0–1 or %) not yet confirmed. |
+| AC power factor | `ac_data_output_hm.ac_output_pf` | 0 | Power factor of the load. The TSL gives unit "PF", step 0.1, so 0–1 rather than %, but only 0, at no load, has been seen. |
 | DC output | `dc_data_output_hm.dc_output_power` | 0 | Power drawn from USB and 12 V, W. |
 | Main pack charge | `host_packet_data_jdb.host_packet_electric_percentage` | 83 | Built-in battery charge, %. |
 | Pack voltage | `host_packet_data_jdb.host_packet_voltage` | 53.08 | V. |
@@ -37,14 +39,14 @@ The bridge's `status` command currently passes on only part of this. See
 | UPS | `ups_status_hm` | false | Whether UPS mode is active. |
 | AC on | `ac_switch_hm` | true | AC output state. Writable. |
 | DC on | `dc_switch_hm` | false | DC output state. Writable. |
-| PV, this session | `solar_panel_power_generation` | 0 | Solar energy in the current session, probably kWh. |
-| PV, lifetime | `total_energy` | 0 | Solar energy, all time. |
-| AC charge, this session | `ac_charge_energy` | 0 | Energy charged from the grid in the current session. |
-| AC charge, lifetime | `total_ac_charge_energy` | 8.37 | Energy charged from the grid, all time. |
-| AC output, this session | `ac_output_energy` | 0.065 | Energy delivered through AC in the current session. |
-| AC output, lifetime | `total_ac_output_energy` | 1.535 | Energy delivered through AC, all time. |
-| DC output, this session | `dc_output_energy` | 0 | Energy delivered through DC in the current session. |
-| DC output, lifetime | `total_dc_output_energy` | 0 | Energy delivered through DC, all time. |
+| PV, this session | `solar_panel_power_generation` | 0 | Solar energy in the current session, kWh. |
+| PV, lifetime | `total_energy` | 0 | Solar energy, all time, kWh. |
+| AC charge, this session | `ac_charge_energy` | 0 | Energy charged from the grid in the current session, kWh. |
+| AC charge, lifetime | `total_ac_charge_energy` | 8.37 | Energy charged from the grid, all time, kWh. |
+| AC output, this session | `ac_output_energy` | 0.065 | Energy delivered through AC in the current session, kWh. |
+| AC output, lifetime | `total_ac_output_energy` | 1.535 | Energy delivered through AC, all time, kWh. |
+| DC output, this session | `dc_output_energy` | 0 | Energy delivered through DC in the current session, kWh. |
+| DC output, lifetime | `total_dc_output_energy` | 0 | Energy delivered through DC, all time, kWh. |
 
 Declared in the TSL but missing from the read:
 
@@ -62,15 +64,20 @@ and DC switches today.
 | Buzzer | `beep_voice_us` (87) | BOOL | true | Beeps. |
 | Anti-misoperation | `false_touch_us` (86) | BOOL | true | Guards against accidental button presses. |
 | Auto dim | `auto_light_flag_as` (43) | BOOL | true | Dims the screen when idle. |
-| AC charging speed | `ac_charging_power_ios` (89) | ENUM | 4 | Charging speed level. Values not mapped. |
-| Key brightness | `key_light_us` (88) | ENUM | 1 | Button backlight level. Values not mapped. |
-| Device timeout | `device_standy_times_as` (90) | ENUM | 0 | When the station turns itself off. Values not mapped. |
-| Power statistics display | `screen_power_statistics_mode_us` (85) | ENUM | 2 | What the station's screen shows. Values not mapped. |
-| High-frequency reporting | `high_frequency_reporting` (100) | ENUM | 0 | Cloud reporting rate. Not useful locally. |
+| AC charging speed | `ac_charging_power_ios` (89) | ENUM | 4 | 0 = 20 %, 1 = 40 %, 2 = 60 %, 3 = 80 %, 4 = 100 % of the AC charging power. |
+| Key brightness | `key_light_us` (88) | ENUM | 1 | 0 = off, 1 = 10 %, 2 = 50 %, 3 = 100 %. |
+| Device timeout | `device_standy_times_as` (90) | ENUM | 0 | When the station turns itself off: 0 = 30 min, 1 = 2 h, 2 = 6 h, 3 = 24 h, 4 = 7 days. |
+| Power statistics display | `screen_power_statistics_mode_us` (85) | ENUM | 3 | Which energy counter the station's screen shows: 0 = PV input, 1 = mains input, 2 = DC output, 3 = AC output, 4 = battery output. |
+| High-frequency reporting | `high_frequency_reporting` (100) | ENUM | 0 | 0 = off, 1 = local network, 2 = Wi-Fi (cloud), 3 = both. |
 
-The vendored ENUM labels are for the E3800, where the AC charging speed has
-id 50 instead of 89. Don't write an ENUM until its values are mapped. To map
-them, change the setting in the Pecron app and read the value back.
+The ENUM values above are the names in the F3000's own TSL, from the cloud's
+`productTSL`; the vendored labels are for the E3800, where the AC charging
+speed has id 50 instead of 89. On 2026-11-05 the station's own settings
+matched the samples read as named: charging speed 100 %, key brightness 10 %,
+timeout 30 min, the screen showing AC output. The TSL's names for
+`device_status_hm` proved doubtful, so a value not yet seen on the station is
+best checked once before the plugin writes it: change the setting in the
+Pecron app and read the value back.
 
 ## Computed
 
@@ -125,8 +132,7 @@ says it is an estimate. Drains under 0.5 W stay idle as noise.
 
 **Still to confirm on the F3000:**
 
-- the unit of the energy counters (probably kWh);
 - what counts as a "session" for the session counters;
 - the labels for `device_status_hm` and `host_packet_status`;
-- the scale of `ac_output_pf`;
+- the scale of `ac_output_pf` under a real load: 0–1 by the TSL;
 - the ENUM values in [Station settings](#station-settings).
