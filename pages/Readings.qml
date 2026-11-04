@@ -30,7 +30,7 @@ Column {
     Text {
       id: headerIcon
       textFormat: Text.PlainText
-      text: Model.icon(page.telemetry.state, page.station.online)
+      text: Model.icon(page.telemetry.state, page.station.online, page.station.storeIssue)
       color: page.fg
       font.family: page.theme.fontFamily
       font.pixelSize: Style.font.iconLarge
@@ -61,7 +61,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: Model.stateArrow(page.telemetry.state, page.station.online)
-          + Model.stateLabel(page.telemetry.state, page.station.online).toUpperCase()
+          + Model.stateLabel(page.telemetry.state, page.station.online, page.station.storeIssue).toUpperCase()
         color: page.fg
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.caption

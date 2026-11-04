@@ -22,6 +22,9 @@ Item {
   // Ticks every second while the panel is open, for ages and clock times.
   property double now: Date.now()
   property string errorText: ""
+  // Set when the bridge could not read the station's key from the secret
+  // store: "locked", "unavailable" or "missing". See Model.STORE_LABELS.
+  property string storeIssue: ""
   property string pendingOutput: ""
   property bool pendingState: false
   property string confirmOutput: ""
@@ -29,7 +32,7 @@ Item {
   readonly property int confirmSeconds: 5
   property int confirmSecondsLeft: 0
 
-  readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures
+  readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures && storeIssue === ""
   readonly property var outputs: ["ac", "dc"]
 
   // Turning one of these off always takes a second click, load or not: the
@@ -50,6 +53,7 @@ Item {
 
   function applyResult(raw) {
     var result = Model.parseResult(raw)
+    station.storeIssue = result.ok ? "" : (result.store || "")
     if (Model.hasTelemetry(result)) {
       station.telemetry = result
       station.updatedAt = Date.now()
@@ -65,7 +69,8 @@ Item {
     if (result.ok) {
       station.errorText = ""
     } else {
-      station.failures += 1
+      // A locked keyring says nothing about the station itself.
+      if (!result.store) station.failures += 1
       station.errorText = result.error || "Bridge failed"
     }
   }

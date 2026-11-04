@@ -67,7 +67,7 @@ Panel {
     anchors.fill: parent
     visible: !root.showText
     bar: root.bar
-    text: Model.icon(stationState.telemetry.state, stationState.online)
+    text: Model.icon(stationState.telemetry.state, stationState.online, stationState.storeIssue)
     tooltipText: ""
     onPressed: function(b) { root.onBarPressed(b) }
   }

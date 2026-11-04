@@ -13,13 +13,23 @@ function hasTelemetry(result) {
   return typeof result.soc === "number"
 }
 
-function icon(state, online) {
+// storeIssue is the bridge's "store" field: why the station's key could not
+// be read. That is not the station being offline, so it gets its own state.
+var STORE_LABELS = {
+  locked: "Keyring locked",
+  unavailable: "No keyring",
+  missing: "Key missing"
+}
+
+function icon(state, online, storeIssue) {
+  if (storeIssue) return String.fromCodePoint(0xF033E) // lock
   if (!online) return String.fromCodePoint(0xF06A6) // power-plug-off
   if (state === "charging") return String.fromCodePoint(0xF0084) // battery-charging
   return String.fromCodePoint(0xF140B) // lightning-bolt
 }
 
-function stateLabel(state, online) {
+function stateLabel(state, online, storeIssue) {
+  if (storeIssue) return STORE_LABELS[storeIssue] || "Keyring error"
   if (!online) return "Offline"
   if (state === "charging") return "Charging"
   if (state === "discharging") return "Discharging"
