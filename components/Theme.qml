@@ -22,6 +22,10 @@ QtObject {
   readonly property color warning: themeColor(paletteFile.text(), "orange")
     || themeColor(paletteFile.text(), "yellow") || "#e5a050"
 
+  // Red for something wrong with the station, such as a fault it reports:
+  // the shell's own colour for errors, as on the lock screen.
+  readonly property color error: Commons.Color.urgent
+
   function themeColor(toml, key) {
     var match = new RegExp("^\\s*" + key + "\\s*=\\s*\"(#[0-9a-fA-F]{6})\"", "m").exec(toml || "")
     return match ? match[1] : ""

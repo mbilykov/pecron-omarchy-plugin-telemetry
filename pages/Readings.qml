@@ -20,6 +20,7 @@ Column {
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
   readonly property var cloudUsage: Model.cloudUsage(telemetry)
+  readonly property var faultNotice: Model.faultNotice(telemetry)
 
   spacing: Style.space(14)
 
@@ -169,6 +170,17 @@ Column {
       tooltipText: "Settings"
       onClicked: page.settingsRequested()
     }
+  }
+
+  // A fault the station reports, or its protection mode.
+  Banner {
+    visible: page.faultNotice !== null
+    width: parent.width
+    theme: page.theme
+    tone: page.theme.error
+    icon: 0xF0029 // alert-octagon: an error, not the warning triangle
+    title: page.faultNotice ? page.faultNotice.title : ""
+    text: page.faultNotice ? page.faultNotice.text : ""
   }
 
   // The keyring holding the station's key is locked.

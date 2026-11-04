@@ -109,6 +109,45 @@ function cloudWarning(usage) {
     + CLOUD_SAVING_MINUTES + " min. Switch to Wi-Fi or Bluetooth to save them."
 }
 
+// What to do about a fault, matched on its name from the station's TSL, so
+// it also fits other models' names. Overload and temperature follow the
+// F3000 manual; the rest is common practice for power stations. First match
+// wins, so the specific rules come first.
+var FAULT_ADVICE = [
+  [/fan/i, "Turn the station off and check nothing blocks the fan. Avoid heavy loads until it runs; contact Pecron support if it returns."],
+  [/short circuit/i, "Unplug everything from that output and check the device and its cable before turning it back on. If it returns with nothing plugged in, stop using the station and contact Pecron support."],
+  [/low temperature/i, "Move the station somewhere warmer; it works best at about 0–30 °C, and charging stops in the cold."],
+  [/overtemperature|over-temperature|overheat/i, "Keep the air vents clear and lower the load or charging until the station cools down."],
+  [/mains|charging board input|charge input/i, "Check the input: the grid or generator, or the voltage of the solar panels or car."],
+  [/overload|output overcurrent|discharge overcurrent/i, "Disconnect some devices; the alarm clears once the load is back to normal."],
+  [/undervoltage/i, "Charge the station. If it will not charge, contact Pecron support."],
+  [/overvoltage|overcurrent/i, "Turn the station off and let it rest. If it returns, contact Pecron support."]
+]
+
+function faultAdvice(name) {
+  for (var i = 0; i < FAULT_ADVICE.length; i++) {
+    if (FAULT_ADVICE[i][0].test(name)) return FAULT_ADVICE[i][1]
+  }
+  return "The station reports this fault."
+}
+
+// The station's own alarms for the banner: { title, text }, or null. A
+// fault names what is wrong and what to do; protection mode alone says the
+// station has stepped in, usually by cutting an output.
+function faultNotice(t) {
+  var faults = t.faults || []
+  if (faults.length === 1) return { title: faults[0], text: faultAdvice(faults[0]) }
+  if (faults.length > 1) return {
+    title: faults.length + " station faults",
+    text: faults.join(" · ") + ". " + faultAdvice(faults[0])
+  }
+  if (t.protection === true) return {
+    title: "Protection mode",
+    text: "The station is protecting itself and may have cut its outputs."
+  }
+  return null
+}
+
 // Cloud requests this computer made today against the account's daily limit,
 // while readings come through the cloud: { used, limit, near }, or null.
 function cloudUsage(t) {

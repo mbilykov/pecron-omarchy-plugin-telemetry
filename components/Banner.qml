@@ -15,8 +15,11 @@ Rectangle {
   property string actionText: ""
   property bool actionEnabled: true
   signal actionClicked()
+  // The frame's colour: the theme's accent, or its error colour for
+  // something wrong with the station.
+  property color tone: Commons.Color.accent
 
-  readonly property color accent: Commons.Color.accent
+  readonly property color accent: tone
 
   implicitHeight: bannerText.implicitHeight + Style.space(24)
   color: Qt.rgba(accent.r, accent.g, accent.b, 0.1)
