@@ -8,7 +8,9 @@
     pecron-bridge [--config FILE] setup < REQUEST
     pecron-bridge [--config FILE] forget
     pecron-bridge [--config FILE] ip-mode {auto|fixed}
-    pecron-bridge [--config FILE] transport {auto|wifi|bluetooth}
+    pecron-bridge [--config FILE] transport {auto|wifi|bluetooth|cloud}
+    pecron-bridge [--config FILE] cloud enable < CREDENTIALS
+    pecron-bridge [--config FILE] cloud disable
 
 Protocol code is vendored under vendor/pecron_monitor. import-config copies the
 fields this bridge needs out of a pecron-monitor config.yaml, leaving the cloud
@@ -34,6 +36,9 @@ switches that off for a station whose IP is reserved in the router.
 The station is reached over Wi-Fi (TCP 6607) or Bluetooth LE. transport picks
 one, or auto for Wi-Fi first and Bluetooth when Wi-Fi fails; switching away
 from wifi looks the station's Bluetooth address up if none is saved yet.
+cloud enable keeps the Pecron account in the secret store and adds the cloud
+as a last resort for auto, or as the only transport with transport cloud; it
+is asked at most every 75 s, under the account's daily request limit.
 Bluetooth talks ATT over a plain L2CAP socket (Python 3.14), because BlueZ's
 D-Bus API refuses GATT writes to a station that won't pair. forget removes the config and every stored secret.
 
@@ -57,6 +62,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 VENDOR_DIR = os.path.join(
@@ -72,6 +78,9 @@ REQUIRED_FIELDS = ("tsl_cache",)
 ADDRESS_FIELDS = ("lan_ip", "ble_address")
 OPTIONAL_FIELDS = ("name", "device_key")
 SECRET_FIELDS = ("auth_key",)
+# Kept only while the cloud transport is enabled: the account, to sign in
+# again when the token runs out, and the token itself.
+CLOUD_SECRETS = ("cloud_email", "cloud_password", "cloud_token")
 # A secret-store helper that hangs, for example on a prompt, must not stall
 # the poll.
 STORE_TIMEOUT = 10.0
@@ -92,7 +101,28 @@ SCAN_LIMIT = 1024
 # interface it would use, and sends nothing.
 ROUTE_PROBE = "1.1.1.1"
 IP_MODES = ("auto", "fixed")
-TRANSPORT_MODES = ("auto", "wifi", "bluetooth")
+TRANSPORT_MODES = ("auto", "wifi", "bluetooth", "cloud")
+
+# The cloud allows about 1280 requests per account a day; one every 75 s stays
+# under that even with the panel open all day. Between requests the last
+# answer is served from a cache in $XDG_RUNTIME_DIR.
+CLOUD_MIN_INTERVAL = 75
+# The station reports to the cloud when its values change and otherwise only
+# every ten minutes or so, so an old reading alone does not mean it is gone.
+# Past this age the cloud's own online flag is asked, one request more.
+CLOUD_STALE = 300
+# Code the cloud answers with once the daily limit is spent; it is then left
+# alone this long.
+CLOUD_LIMIT_CODE = 4026
+CLOUD_LIMIT_PAUSE = 3600
+CLOUD_TIMEOUT = 10.0
+# A send that timed out may still have landed, and a slow mobile network
+# should not turn one click into minutes of retries.
+CLOUD_WRITE_ATTEMPTS = 2
+# A switch sent through the cloud reaches the station in a few seconds, and
+# each confirming read is a request of its own.
+CLOUD_CONFIRM_DELAY = 5.0
+CLOUD_CONFIRM_ATTEMPTS = 3
 # Bluetooth LE. The station advertises as QUEC_BLE_ and the last four
 # characters of its device key, and takes TTLV packets on the ATT handle
 # below, answering with indications once its CCCD is set. Measured on an
@@ -867,6 +897,217 @@ def find_bluetooth(device_key, scan=True):
             pass
 
 
+class CloudError(BridgeError):
+    pass
+
+
+def cloud_cache_path():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return os.path.join(runtime, f"pecron-cloud-{os.getuid()}.json")
+
+
+def cloud_value(value, dtype):
+    """A TSL value from its REST text, typed the way a local reading is."""
+    if isinstance(value, (dict, list, bool, int, float)):
+        return value
+    text, kind = str(value), str(dtype).upper()
+    try:
+        if kind in ("INT", "ENUM"):
+            return int(float(text))
+        if kind in ("FLOAT", "DOUBLE"):
+            return float(text)
+        if kind == "BOOL":
+            return text.strip().lower() in ("true", "1")
+        if kind in ("STRUCT", "ARRAY"):
+            return json.loads(text)
+    except ValueError:
+        pass
+    return text
+
+
+class CloudTransport:
+    """The station through the Pecron cloud's REST API, with the account kept
+    in the secret store by `cloud enable`. The cloud holds what the station
+    last reported, so a reading carries read_at, when it was sent, and a
+    station that stopped reporting gives none.
+
+    Shaped like the other transports for Station; there is no session to
+    open or close."""
+
+    def __init__(self, config_path, device):
+        self.config_path = config_path
+        self.device = device
+        self.controls = device["tsl_cache"]
+        self.last_error = ""
+        # When the latest reading was sent by the station, in Unix seconds.
+        self.read_at = None
+        # Set to skip the cache, for confirming a switch.
+        self.fresh = False
+        self._store = None
+        self._session = None
+
+    def connect(self):
+        return True
+
+    def disconnect(self):
+        pass
+
+    def region(self):
+        (constants,) = vendored("constants")
+        return constants.REGIONS.get(self.device.get("region") or "na") or constants.REGIONS["na"]
+
+    def store(self):
+        if self._store is None:
+            self._store = saved_store(self.config_path, self.device)
+        return self._store
+
+    def token(self, renew=False):
+        """The saved session, or a new one from the saved account once it has
+        expired or been refused."""
+        if self._session is None and not renew:
+            try:
+                self._session = json.loads(self.store().get(device_id(self.device), "cloud_token") or "{}")
+            except ValueError:
+                self._session = {}
+        session = self._session or {}
+        if not renew and session.get("token") and session.get("expires_at", 0) > time.time() + 60:
+            return session["token"]
+        owner = device_id(self.device)
+        email = self.store().get(owner, "cloud_email")
+        password = self.store().get(owner, "cloud_password")
+        if not email or not password:
+            raise CloudError("no cloud account saved; sign in to the cloud again")
+        cloud, = vendored("cloud_api")
+        try:
+            fresh = cloud.login(email, password, self.region())
+        except RuntimeError as error:
+            raise CloudError(f"cloud sign-in failed: {error}") from error
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            raise CloudError("cloud unreachable") from error
+        self._session = {"token": fresh["token"], "expires_at": fresh.get("expires_at", 0)}
+        self.store().put(owner, "cloud_token", json.dumps(self._session))
+        return self._session["token"]
+
+    def request(self, path, body=None):
+        """One API call. Returns the answer's data, signing in again once if
+        the session is refused."""
+        for renew in (False, True):
+            request = urllib.request.Request(
+                self.region()["base_url"] + path,
+                data=None if body is None else json.dumps(body).encode(),
+            )
+            request.add_header("Authorization", self.token(renew))
+            if body is not None:
+                request.add_header("Content-Type", "application/json")
+            try:
+                with urllib.request.urlopen(request, timeout=CLOUD_TIMEOUT) as response:
+                    answer = json.loads(response.read())
+            except urllib.error.HTTPError as error:
+                if error.code in (401, 403) and not renew:
+                    continue
+                raise CloudError(f"cloud answered HTTP {error.code}") from error
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                raise CloudError("cloud unreachable") from error
+            except ValueError as error:
+                raise CloudError("cloud sent an unreadable answer") from error
+            code = answer.get("code")
+            if code == 200:
+                return answer.get("data")
+            if code == CLOUD_LIMIT_CODE:
+                self.save_cache(paused_until=time.time() + CLOUD_LIMIT_PAUSE)
+                raise CloudError("daily cloud request limit reached; trying again in an hour")
+            if renew:
+                raise CloudError(f"cloud refused the request (code {code}): {answer.get('msg', '')}".rstrip(": "))
+        raise CloudError("cloud refused the session")
+
+    def load_cache(self):
+        try:
+            with open(cloud_cache_path(), encoding="utf-8") as handle:
+                cache = json.load(handle)
+        except (OSError, ValueError):
+            return {}
+        return cache if isinstance(cache, dict) and cache.get("device_key") == self.device.get("device_key") else {}
+
+    def save_cache(self, **changes):
+        cache = {**self.load_cache(), **changes, "device_key": self.device.get("device_key")}
+        path = cloud_cache_path()
+        try:
+            descriptor = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                json.dump(cache, handle)
+            os.replace(path + ".tmp", path)
+        except OSError:
+            pass
+
+    def fetch(self):
+        """The station's properties from the cloud: (kv, read_at)."""
+        pk, dk = self.device["product_key"], self.device["device_key"]
+        data = self.request(f"/v2/binding/enduserapi/getDeviceBusinessAttributes?pk={pk}&dk={dk}") or {}
+        kv, sent = {}, []
+        for item in data.get("customizeTslInfo") or []:
+            value = item.get("resourceValce", "")  # sic, the API's spelling
+            if item.get("resourceCode") and value != "":
+                kv[item["resourceCode"]] = cloud_value(value, item.get("dataType"))
+            try:
+                sent.append(int(item["createTime"]) / 1000)
+            except (KeyError, TypeError, ValueError):
+                pass
+        return kv, max(sent) if sent else None
+
+    def online(self):
+        """The cloud's own word on whether the station is connected to it,
+        from the account's device list; None when it does not say."""
+        data = self.request("/v2/binding/enduserapi/userDeviceList?pageSize=50&pageNum=1") or {}
+        for device in data.get("list") or []:
+            if device.get("deviceKey") == self.device.get("device_key"):
+                status = device.get("onlineStatus")
+                return None if status is None else status == 1
+        return None
+
+    def read_status(self):
+        self.read_at = None
+        self.last_error = ""
+        now = time.time()
+        cache = self.load_cache()
+        try:
+            if cache.get("paused_until", 0) > now:
+                raise CloudError("daily cloud request limit reached; waiting before trying again")
+            if self.fresh or now - cache.get("fetched_at", 0) >= CLOUD_MIN_INTERVAL or not cache.get("kv"):
+                kv, read_at = self.fetch()
+                online = None
+                if read_at is None or now - read_at > CLOUD_STALE:
+                    online = self.online()
+                self.save_cache(fetched_at=now, kv=kv, read_at=read_at, online=online)
+            else:
+                kv, read_at, online = cache["kv"], cache.get("read_at"), cache.get("online")
+        except (CloudError, StoreError) as error:
+            self.last_error = str(error)
+            return {}
+        if online is False or read_at is None:
+            minutes = round((now - read_at) / 60) if read_at else None
+            self.last_error = (f"station offline; last reported {minutes} min ago" if minutes is not None
+                               else "station has not reported to the cloud")
+            return {}
+        self.read_at = read_at
+        return kv
+
+    def send_control(self, dp_id, on, dtype="BOOL", verify=False):
+        code = next((code for code, control in self.controls.items() if control.get("id") == dp_id), None)
+        if code is None:
+            return False
+        pk, dk = self.device["product_key"], self.device["device_key"]
+        try:
+            self.request("/v2/binding/enduserapi/batchControlDevice", {
+                "data": json.dumps([{code: bool(on)}]),
+                "deviceList": [{"productKey": pk, "deviceKey": dk}],
+                "type": 2,
+            })
+        except (CloudError, StoreError) as error:
+            self.last_error = str(error)
+            return False
+        return True
+
+
 def on_station_network(lan_ip):
     """Whether this computer reaches the IP directly, on the same subnet. With
     no such route, because the router is down, Wi-Fi is off or this is another
@@ -899,10 +1140,11 @@ class Station:
             missing.append(" or ".join(ADDRESS_FIELDS))
         if missing:
             raise BridgeError(f"{config_path} is missing {', '.join(missing)}")
-        return cls(device, read_auth_key(config_path, device))
+        return cls(device, read_auth_key(config_path, device), config_path=config_path)
 
-    def __init__(self, device, auth_key, modes=None):
-        """modes limits the transports, such as ("wifi",) for a network search."""
+    def __init__(self, device, auth_key, modes=None, config_path=None):
+        """modes limits the transports, such as ("wifi",) for a network search.
+        The cloud needs config_path, for the account in the secret store."""
         local_transport, constants, monitor_data = vendored(
             "local_transport", "constants", "monitor_data"
         )
@@ -922,7 +1164,7 @@ class Station:
         self.extract_power = extract_power
         self.extract_soc = extract_soc
         mode = transport_mode(device)
-        wanted = modes or (("wifi", "bluetooth") if mode == "auto" else (mode,))
+        wanted = modes or (("wifi", "bluetooth", "cloud") if mode == "auto" else (mode,))
         # (name, transport) in the order they are tried.
         self.transports = []
         # Why Wi-Fi was left out, for the error when nothing answers.
@@ -942,6 +1184,10 @@ class Station:
             self.transports.append(("bluetooth", BleTransport(
                 device["ble_address"], device.get("ble_address_type"), auth_key, self.controls,
             )))
+        if "cloud" in wanted and config_path and device.get("cloud") and device.get("product_key"):
+            self.transports.append(("cloud", CloudTransport(config_path, device)))
+        elif mode == "cloud" and not modes:
+            self.skipped = "cloud: not signed in to the cloud"
 
     def attempts_for(self, name, attempts):
         """Wi-Fi retries less when Bluetooth is there to take over."""
@@ -949,11 +1195,17 @@ class Station:
             return min(attempts, WIFI_ATTEMPTS_BEFORE_BLE)
         if name == "bluetooth":
             return 1
+        if name == "cloud":
+            return min(attempts, CLOUD_WRITE_ATTEMPTS)
         return attempts
 
-    def read(self, attempts=READ_ATTEMPTS):
-        """Return a complete reading, or None when no transport got one."""
+    def read(self, attempts=READ_ATTEMPTS, cloud=None):
+        """Return a complete reading, or None when no transport got one.
+        cloud=False tries only the station's own links, cloud=True only the
+        cloud; None tries all."""
         for name, transport in self.transports:
+            if cloud is not None and (name == "cloud") != cloud:
+                continue
             for attempt in range(self.attempts_for(name, attempts)):
                 if attempt:
                     time.sleep(RETRY_DELAY)
@@ -963,16 +1215,20 @@ class Station:
                     kv = transport.read_status()
                 finally:
                     transport.disconnect()
-                reading = self.reading(kv, name)
+                reading = self.reading(kv, name, getattr(transport, "read_at", None))
                 if reading is not None:
                     return reading
         return None
 
-    def reading(self, kv, name):
-        """The widget's reading from a raw one, or None if it is incomplete."""
+    def reading(self, kv, name, read_at=None):
+        """The widget's reading from a raw one, or None if it is incomplete.
+        read_at is when the station sent it, for one relayed by the cloud."""
         if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
             # How the reading arrived, for the panel's connection mark.
-            return {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
+            reading = {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
+            if read_at is not None:
+                reading["read_at"] = round(read_at, 3)
+            return reading
         return None
 
     def write(self, code, on):
@@ -980,8 +1236,8 @@ class Station:
         is tried only when this one never connected: after a send with no
         answer the command may have landed, and the reading in apply() says.
 
-        Returns a Bluetooth transport still connected after its send, for
-        apply() to confirm on and close, or None."""
+        Returns (name, transport) for a send apply() confirms on that same
+        transport: Bluetooth, still connected, or the cloud. Otherwise None."""
         control = self.controls.get(code)
         if not control or "W" not in str(control.get("access", "")).upper():
             raise BridgeError(f"{code} is not writable on this device")
@@ -998,19 +1254,32 @@ class Station:
                     # Repeating a write on the same transport is harmless.
                     if transport.send_control(control["id"], on, "BOOL", verify=False):
                         held = name == "bluetooth"
-                        return transport if held else None
+                        return (name, transport) if name in ("bluetooth", "cloud") else None
                 finally:
                     if not held:
                         transport.disconnect()
+            if name == "cloud":
+                # The cloud always "connects"; a send it never took is not sent.
+                raise BridgeError(f"command not sent: {transport.last_error or 'the cloud refused it'}")
             if connected:
                 return None
         raise BridgeError("station unreachable, command not sent")
 
     def apply(self, output, on):
-        held = self.write(CONTROLS[output], on)
+        sent = self.write(CONTROLS[output], on)
         word = "on" if on else "off"
         reading = None
-        if held is not None:
+        if sent is not None and sent[0] == "cloud":
+            cloud = sent[1]
+            cloud.fresh = True
+            for _ in range(CLOUD_CONFIRM_ATTEMPTS):
+                time.sleep(CLOUD_CONFIRM_DELAY)
+                reading = self.reading(cloud.read_status(), "cloud", cloud.read_at) or reading
+                if reading is not None and reading[f"{output}_on"] == on:
+                    return {"ok": True, "name": self.name, **reading}
+            return self.unconfirmed(output, word, reading)
+        if sent is not None:
+            held = sent[1]
             # Confirm on the session the command went over.
             try:
                 for _ in range(CONFIRM_ATTEMPTS):
@@ -1188,7 +1457,7 @@ def relocate(config_path, station):
     """Find a station that stopped answering at its saved IP, if it is allowed,
     on the home network and due. Returns a reading, or None."""
     device = station.device
-    if ip_mode(device) != "auto" or not device.get("home_gateway") or transport_mode(device) == "bluetooth":
+    if ip_mode(device) != "auto" or not device.get("home_gateway") or transport_mode(device) in ("bluetooth", "cloud"):
         return None
     if gateway_mac() != device["home_gateway"]:
         return None
@@ -1207,12 +1476,18 @@ def relocate(config_path, station):
 
 
 def status(config_path, station):
-    reading = station.read()
+    # The cloud comes last: a station found nearby, even at a new IP, beats a
+    # copy of what it last reported.
+    reading = station.read(cloud=False)
     if reading is not None:
         remember_home(config_path, station.device)
         reading = {**reading, "lan_ip": station.device.get("lan_ip")}
     else:
         reading = relocate(config_path, station)
+    if reading is None:
+        reading = station.read(cloud=True)
+        if reading is not None:
+            reading = {**reading, "lan_ip": station.device.get("lan_ip")}
     if reading is None:
         reasons = [station.skipped] if station.skipped else []
         reasons += [f"{name}: {t.last_error}" for name, t in station.transports if getattr(t, "last_error", "")]
@@ -1223,6 +1498,8 @@ def status(config_path, station):
         "lan_ip_mode": ip_mode(station.device),
         "transport_mode": transport_mode(station.device),
         "bluetooth": bool(station.device.get("ble_address")),
+        "cloud": bool(station.device.get("cloud")),
+        "region": station.device.get("region") or "na",
         **reading,
     }
 
@@ -1244,7 +1521,9 @@ def set_transport(config_path, mode):
         raise NotConfigured("no station connected yet")
     device = read_yaml(load_yaml(), config_path)
     changes = {"transport": mode}
-    if mode != "wifi" and not device.get("ble_address"):
+    if mode == "cloud" and not device.get("cloud"):
+        raise BridgeError("not signed in to the cloud; sign in first")
+    if mode in ("auto", "bluetooth") and not device.get("ble_address"):
         found = find_bluetooth(device.get("device_key"))
         if found:
             changes["ble_address"], changes["ble_address_type"] = found
@@ -1257,6 +1536,7 @@ def set_transport(config_path, mode):
         "ok": True,
         "transport_mode": mode,
         "bluetooth": bool(changes.get("ble_address") or device.get("ble_address")),
+        "cloud": bool(device.get("cloud")),
     }
 
 
@@ -1431,6 +1711,62 @@ def bluetooth_address(device_key):
         return None
 
 
+def read_credentials():
+    """Email and password: a JSON line on stdin, or asked for on a terminal
+    with the password hidden."""
+    if sys.stdin.isatty():
+        import getpass
+        print("Pecron account email: ", end="", file=sys.stderr, flush=True)
+        email = sys.stdin.readline().strip()
+        password = getpass.getpass("Pecron account password: ")
+        return {"email": email, "password": password}
+    return read_request()
+
+
+def cloud_enable(config_path, request):
+    """Sign in once to check the account, then keep it for the cloud transport."""
+    if not os.path.exists(config_path):
+        raise NotConfigured("no station connected yet")
+    config = read_yaml(load_yaml(), config_path)
+    email = text_field(request, "email")
+    password = request.get("password") if isinstance(request.get("password"), str) else ""
+    if not email or not password:
+        raise SetupError("input", "enter the email and password of your Pecron account")
+    cloud, constants = vendored("cloud_api", "constants")
+    region_id = config.get("region") or "na"
+    if region_id not in constants.REGIONS:
+        raise SetupError("input", f"unknown region {region_id!r} in the config")
+    try:
+        token = cloud_call(cloud.login, email, password, constants.REGIONS[region_id])
+    except RuntimeError as error:
+        raise SetupError("login", str(error)) from error
+    store = saved_store(config_path, config)
+    owner = device_id(config)
+    session = {"token": token["token"], "expires_at": token.get("expires_at", 0)}
+    save_secrets(store, config, {"cloud_email": email, "cloud_password": password,
+                                 "cloud_token": json.dumps(session)})
+    update_config(config_path, cloud=True)
+    return {"ok": True, "cloud": True, "region": region_id, "token_expires_at": session["expires_at"]}
+
+
+def cloud_disable(config_path):
+    if not os.path.exists(config_path):
+        raise NotConfigured("no station connected yet")
+    config = read_yaml(load_yaml(), config_path)
+    store = saved_store(config_path, config)
+    for kind in CLOUD_SECRETS:
+        store.delete(device_id(config), kind)
+    changes = {"cloud": False}
+    if transport_mode(config) == "cloud":
+        changes["transport"] = "auto"
+    update_config(config_path, **changes)
+    try:
+        os.unlink(cloud_cache_path())
+    except FileNotFoundError:
+        pass
+    return {"ok": True, "cloud": False, "transport_mode": changes.get("transport", transport_mode(config))}
+
+
 def read_request():
     try:
         request = json.loads(sys.stdin.readline() or "{}")
@@ -1449,16 +1785,17 @@ def forget(config_path):
     config = read_yaml(load_yaml(), config_path) if os.path.exists(config_path) else {}
     if config.get("secret_store"):
         store = saved_store(config_path, config)
-        for kind in SECRET_FIELDS:
+        for kind in SECRET_FIELDS + CLOUD_SECRETS:
             store.delete(device_id(config), kind)
     for store in stores(config_path):
         if store.available():
             store.delete(SESSION_OWNER, SESSION_KIND)
     search_reset()
-    try:
-        os.unlink(config_path)
-    except FileNotFoundError:
-        pass
+    for path in (cloud_cache_path(), config_path):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
     return {"ok": True, "configured": False}
 
 
@@ -1482,6 +1819,10 @@ def run(args):
         return set_ip_mode(config, args.mode)
     if args.command == "transport":
         return set_transport(config, args.mode)
+    if args.command == "cloud":
+        if args.action == "enable":
+            return cloud_enable(config, read_credentials())
+        return cloud_disable(config)
     logging.disable(logging.CRITICAL)
     if args.command == "setup":
         return Setup(config).run(read_request())
@@ -1509,6 +1850,8 @@ def main():
     mode.add_argument("mode", choices=IP_MODES)
     transport = commands.add_parser("transport")
     transport.add_argument("mode", choices=TRANSPORT_MODES)
+    cloud = commands.add_parser("cloud")
+    cloud.add_argument("action", choices=("enable", "disable"))
     args = parser.parse_args()
 
     try:
