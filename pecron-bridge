@@ -22,7 +22,8 @@ so the password never becomes a process argument:
      "lan_ip": ..., "force": false}
 
 login keeps only the cloud session, in the secret store, for the later steps;
-connect drops it again. forget removes the config and every stored secret.
+connect drops it again. connect without lan_ip searches the local network for
+the station. forget removes the config and every stored secret.
 
 Every invocation prints exactly one JSON object on stdout, success or failure.
 """
@@ -34,6 +35,7 @@ import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -61,6 +63,16 @@ SESSION_OWNER = "account"
 SESSION_KIND = "session"
 # Requests in flight while matching a device key against the product catalog.
 CATALOG_WORKERS = 8
+# Searching the local network for a station: its TCP port, how long a closed
+# port is waited on, how many are tried at once, and the most addresses a
+# search covers. A wider network is narrowed to the /24 around this computer.
+STATION_PORT = 6607
+PORT_TIMEOUT = 0.6
+SCAN_WORKERS = 64
+SCAN_LIMIT = 1024
+# Any public address works: `ip route get` only asks the kernel which
+# interface it would use, and sends nothing.
+ROUTE_PROBE = "1.1.1.1"
 # The read loop waits this long for one more packet, so it sets the poll
 # latency. The F3000LFP sends its whole snapshot at once.
 PACKET_TIMEOUT = 1.0
@@ -101,7 +113,8 @@ class NotConfigured(BridgeError):
 
 class SetupError(BridgeError):
     """A setup step failed. kind is "login", "network", "session", "devices",
-    "unreachable" or "input", and reaches the widget as the "setup" field."""
+    "unreachable", "not_found" or "input", and reaches the widget as the
+    "setup" field."""
 
     def __init__(self, kind, message):
         super().__init__(message)
@@ -621,6 +634,60 @@ def account_devices(devices):
     ]
 
 
+def home_network():
+    """The private network of the default route's interface, so a search never
+    covers Docker bridges, VPNs or a public network."""
+    code, out = helper(["ip", "-j", "route", "get", ROUTE_PROBE])
+    try:
+        route = json.loads(out)[0] if code == 0 else {}
+    except (ValueError, IndexError):
+        route = {}
+    source, device = route.get("prefsrc"), route.get("dev")
+    if not source or not device:
+        raise SetupError("not_found", "no network connection to search")
+    code, out = helper(["ip", "-j", "-4", "addr", "show", "dev", device])
+    prefix = 24
+    try:
+        for interface in json.loads(out) if code == 0 else []:
+            for address in interface.get("addr_info", []):
+                if address.get("local") == source:
+                    prefix = int(address.get("prefixlen", 24))
+    except (ValueError, TypeError):
+        pass
+    network = ipaddress.ip_network(f"{source}/{prefix}", strict=False)
+    if network.num_addresses > SCAN_LIMIT:
+        network = ipaddress.ip_network(f"{source}/24", strict=False)
+    if not network.is_private:
+        raise SetupError("not_found", f"{network} is not a private network; enter the IP instead")
+    return network, ipaddress.ip_address(source)
+
+
+def open_port(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(PORT_TIMEOUT)
+        return probe.connect_ex((str(address), STATION_PORT)) == 0
+
+
+def find_station(device, auth_key):
+    """Search the home network: every host with the station's port open is a
+    candidate, and only the one that completes the handshake with this
+    station's key and sends a reading counts. Returns (ip, reading)."""
+    network, own = home_network()
+    hosts = [host for host in network.hosts() if host != own]
+    with ThreadPoolExecutor(SCAN_WORKERS) as pool:
+        candidates = [host for host, is_open in zip(hosts, pool.map(open_port, hosts)) if is_open]
+    for host in candidates:
+        station = Station({**device, "lan_ip": str(host)}, auth_key)
+        reading = station.read(attempts=2)
+        if reading is not None:
+            return str(host), reading
+    if candidates:
+        message = f"no station on {network} answered with this key; is it on another network?"
+    else:
+        message = f"no station found on {network}; check that it is on and on this Wi-Fi"
+    raise SetupError("not_found", message)
+
+
 class Setup:
     """The panel's sign-in, one step per bridge run."""
 
@@ -708,10 +775,11 @@ class Setup:
         lan_ip = text_field(request, "lan_ip")
         if not device_key or not product_key:
             raise SetupError("input", "choose a station first")
-        try:
-            ipaddress.ip_address(lan_ip)
-        except ValueError as error:
-            raise SetupError("input", "enter the station's IP address, such as 192.168.0.200") from error
+        if lan_ip or request.get("force"):
+            try:
+                ipaddress.ip_address(lan_ip)
+            except ValueError as error:
+                raise SetupError("input", "enter the station's IP address, such as 192.168.0.200") from error
         token, region_id = self.session()
         region = self.constants.REGIONS[region_id]
 
@@ -730,7 +798,10 @@ class Setup:
             "tsl_cache": controls or self.constants.DEFAULT_CONTROLS,
         }
         reading = {}
-        if not request.get("force"):
+        if not lan_ip:
+            with session_lock():
+                device["lan_ip"], reading = find_station(device, auth_key)
+        elif not request.get("force"):
             station = Station(device, auth_key)
             with session_lock():
                 reading = station.read()
@@ -741,7 +812,7 @@ class Setup:
         device["secret_store"] = self.store.name
         write_config(load_yaml(), self.config_path, device)
         self.store.delete(SESSION_OWNER, SESSION_KIND)
-        return {"ok": True, "name": device["name"], **reading}
+        return {"ok": True, "name": device["name"], "lan_ip": device["lan_ip"], **reading}
 
 
 def read_request():
