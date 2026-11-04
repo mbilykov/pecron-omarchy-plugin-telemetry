@@ -71,17 +71,54 @@ Column {
       }
     }
 
-    Text {
+    // Connection: how the latest reading arrived and how old it is.
+    Row {
       id: headerAge
-      textFormat: Text.PlainText
-      text: Model.age(page.station.updatedAt, page.station.now).toLowerCase()
-      color: page.fg
-      opacity: 0.6
-      font.family: page.theme.fontFamily
-      font.pixelSize: Style.font.caption
+      anchors.right: headerDivider.left
+      anchors.rightMargin: Style.space(12)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(6)
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: Model.linkIcon(page.telemetry.transport, page.station.online)
+        color: page.fg
+        opacity: page.station.online ? 1 : 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.body
+      }
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: Model.shortAge(page.station.updatedAt, page.station.now)
+        color: page.fg
+        opacity: 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+    }
+
+    MouseArea {
+      id: linkHover
+      anchors.fill: headerAge
+      hoverEnabled: true
+
+      PanelToolTip {
+        visible: linkHover.containsMouse
+        text: Model.linkTooltip(page.telemetry.transport, page.station.online, page.station.updatedAt, page.station.now)
+      }
+    }
+
+    Rectangle {
+      id: headerDivider
       anchors.right: settingsButton.left
       anchors.rightMargin: Style.space(12)
       anchors.verticalCenter: parent.verticalCenter
+      width: 1
+      height: Style.space(20)
+      color: Qt.rgba(page.fg.r, page.fg.g, page.fg.b, 0.2)
     }
 
     Button {

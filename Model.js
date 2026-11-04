@@ -70,6 +70,35 @@ function age(updatedAt, now) {
   return "Updated " + Math.floor(minutes / 60) + "h ago"
 }
 
+// The header's short form: "10s ago", "3m ago".
+function shortAge(updatedAt, now) {
+  if (!updatedAt) return "no data"
+  return age(updatedAt, now).replace("Updated ", "")
+}
+
+// How the station is reached, from the bridge's "transport" field.
+var TRANSPORTS = {
+  wifi: { icon: 0xF05A9, label: "Wi-Fi" },         // wifi
+  bluetooth: { icon: 0xF00AF, label: "Bluetooth" }, // bluetooth
+  cloud: { icon: 0xF015F, label: "the cloud" }      // cloud
+}
+
+function transportInfo(transport) {
+  return TRANSPORTS[transport] || TRANSPORTS.wifi
+}
+
+// Connection mark in the header: the transport of the latest reading, or a
+// crossed-out one while offline.
+function linkIcon(transport, online) {
+  if (!online) return String.fromCodePoint(0xF05AA) // wifi-off
+  return String.fromCodePoint(transportInfo(transport).icon)
+}
+
+function linkTooltip(transport, online, updatedAt, now) {
+  if (!online) return updatedAt ? "Not connected · last reading " + shortAge(updatedAt, now) : "Not connected"
+  return "Connected via " + transportInfo(transport).label + " · updated " + shortAge(updatedAt, now)
+}
+
 function acDetail(t) {
   var reading = unit(t.ac_out_v, "V") + " · " + unit(t.ac_out_hz, "Hz")
   return isBypass(t) ? "bypass · " + reading : reading
