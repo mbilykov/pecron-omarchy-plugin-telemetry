@@ -20,6 +20,8 @@ Column {
   property bool busy: false
   // The bridge step in flight, for the busy text and the answer.
   property string sentStep: ""
+  // The bridge's latest progress line for that step, if it sends any.
+  property string progressText: ""
   property string errorText: ""
   // The bridge's "setup" or "store" field for the last failure.
   property string errorKind: ""
@@ -46,6 +48,7 @@ Column {
     if (page.busy) return
     page.busy = true
     page.sentStep = label || request.step
+    page.progressText = ""
     page.errorText = ""
     page.errorKind = ""
     setupProc.payload = JSON.stringify(request)
@@ -152,6 +155,12 @@ Column {
       payload = ""
     }
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: page.handle(text) }
+    stderr: SplitParser {
+      onRead: function(line) {
+        var text = String(line)
+        if (text.indexOf("progress: ") === 0) page.progressText = text.slice(10)
+      }
+    }
   }
 
   // Header: icon, title and the step.
@@ -415,10 +424,46 @@ Column {
     }
   }
 
-  Note {
+  // What the bridge is doing, with a spinner so a long search does not
+  // look frozen.
+  Row {
     visible: page.busy
-    theme: page.theme
-    text: Model.setupBusyText(page.sentStep)
+    width: parent.width
+    spacing: Style.space(10)
+
+    Text {
+      id: spinner
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(0xF0772) // loading
+      color: page.fg
+      font.family: page.theme.fontFamily
+      font.pixelSize: Style.font.body
+      transformOrigin: Item.Center
+
+      RotationAnimation on rotation {
+        from: 0
+        to: 360
+        duration: 900
+        loops: Animation.Infinite
+        running: page.busy
+      }
+    }
+
+    Column {
+      width: parent.width - spinner.width - parent.spacing
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(2)
+
+      Note { theme: page.theme; text: Model.setupBusyText(page.sentStep) }
+
+      Note {
+        visible: page.progressText !== ""
+        theme: page.theme
+        text: page.progressText
+        opacity: 0.5
+      }
+    }
   }
 
   Text {

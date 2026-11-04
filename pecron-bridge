@@ -50,6 +50,8 @@ Bluetooth talks ATT over a plain L2CAP socket (Python 3.14), because BlueZ's
 D-Bus API refuses GATT writes to a station that won't pair. forget removes the config and every stored secret.
 
 Every invocation prints exactly one JSON object on stdout, success or failure.
+Long steps, such as setup's network search, also report what they are doing
+on stderr, as lines starting "progress: ".
 """
 
 import argparse
@@ -1457,15 +1459,32 @@ def open_port(address):
         return probe.connect_ex((str(address), STATION_PORT)) == 0
 
 
+def progress(text):
+    """A line on stderr saying what a long step is doing, for the setup form
+    to show while it waits. stdout keeps its one JSON object."""
+    print(f"progress: {text}", file=sys.stderr, flush=True)
+
+
+# How often the network search reports how far it got.
+SCAN_PROGRESS_EVERY = 32
+
+
 def find_station(device, auth_key):
     """Search the home network: every host with the station's port open is a
     candidate, and only the one that completes the handshake with this
     station's key and sends a reading counts. Returns (ip, reading)."""
     network, own = home_network()
     hosts = [host for host in network.hosts() if host != own]
+    progress(f"Scanning {network}")
+    candidates = []
     with ThreadPoolExecutor(SCAN_WORKERS) as pool:
-        candidates = [host for host, is_open in zip(hosts, pool.map(open_port, hosts)) if is_open]
+        for done, (host, is_open) in enumerate(zip(hosts, pool.map(open_port, hosts)), 1):
+            if is_open:
+                candidates.append(host)
+            if done % SCAN_PROGRESS_EVERY == 0 or done == len(hosts):
+                progress(f"Scanning {network}: {done} of {len(hosts)} addresses")
     for host in candidates:
+        progress(f"Checking {host}")
         station = Station({**device, "lan_ip": str(host)}, auth_key, modes=("wifi",))
         reading = station.read(attempts=2)
         if reading is not None:
@@ -1753,6 +1772,7 @@ class Setup:
         token, region_id = self.session()
         region = self.constants.REGIONS[region_id]
 
+        progress("Fetching the station's key")
         controls = cloud_call(self.cloud.get_product_tsl, token, region, product_key)
         try:
             auth_key = cloud_call(self.cloud.get_auth_key, token, region, product_key, device_key)
@@ -1778,6 +1798,7 @@ class Setup:
                 if reading is None:
                     raise missed
         elif not request.get("force"):
+            progress(f"Checking {lan_ip}")
             station = Station(device, auth_key)
             with session_lock():
                 reading = station.read()
@@ -1785,6 +1806,7 @@ class Setup:
                 raise SetupError("unreachable", f"no answer from the station at {lan_ip}")
 
         if not device.get("ble_address"):
+            progress("Looking for its Bluetooth address")
             found = bluetooth_address(device_key)
             if found:
                 device["ble_address"], device["ble_address_type"] = found
@@ -1823,6 +1845,7 @@ class Setup:
 
     def over_bluetooth(self, device, auth_key):
         """Find the station over Bluetooth and read it there, or None."""
+        progress("Not on this network; looking for it over Bluetooth")
         found = bluetooth_address(device["device_key"])
         if not found:
             return None
