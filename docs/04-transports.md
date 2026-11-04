@@ -75,6 +75,11 @@ next reading.
   `pecron-bridge transport` when a mode needs it and none is saved.
 - When setup's network search finds nothing, Bluetooth is tried; a station
   found only there is saved without `lan_ip`.
+- Wi-Fi is tried only when the station's IP is on this computer's subnet,
+  reached without a gateway (`ip route get`, which sends nothing). With the
+  router off, Wi-Fi off or on another network it is skipped, and `auto` goes
+  straight to Bluetooth: 12 s instead of 23 s. A station that is off keeps its
+  route, so it still gets the Wi-Fi tries.
 - In `auto`, Wi-Fi gets two tries before Bluetooth takes over. A write moves on
   to Bluetooth only when Wi-Fi never connected; after a send with no answer the
   next reading says whether it landed.
