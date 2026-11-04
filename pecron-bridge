@@ -7,6 +7,7 @@
     pecron-bridge [--config FILE] migrate-secrets
     pecron-bridge [--config FILE] setup < REQUEST
     pecron-bridge [--config FILE] forget
+    pecron-bridge [--config FILE] unlock
     pecron-bridge [--config FILE] ip-mode {auto|fixed}
     pecron-bridge [--config FILE] transport {auto|wifi|bluetooth|cloud}
     pecron-bridge [--config FILE] cloud enable < CREDENTIALS
@@ -36,6 +37,7 @@ switches that off for a station whose IP is reserved in the router.
 The station is reached over Wi-Fi (TCP 6607) or Bluetooth LE. transport picks
 one, or auto for Wi-Fi first and Bluetooth when Wi-Fi fails; switching away
 from wifi looks the station's Bluetooth address up if none is saved yet.
+unlock shows the keyring's password prompt; nothing else ever prompts.
 cloud enable keeps the Pecron account in the secret store and adds the cloud
 as a last resort for auto, or as the only transport with transport cloud; it
 is asked at most every 75 s, under the account's daily request limit.
@@ -84,6 +86,8 @@ CLOUD_SECRETS = ("cloud_email", "cloud_password", "cloud_token")
 # A secret-store helper that hangs, for example on a prompt, must not stall
 # the poll.
 STORE_TIMEOUT = 10.0
+# `unlock` waits this long for the password to be typed into the prompt.
+UNLOCK_TIMEOUT = 120.0
 # The cloud session between setup steps is filed under this name, apart from
 # any station.
 SESSION_OWNER = "account"
@@ -218,7 +222,7 @@ class StoreError(BridgeError):
         self.kind = kind
 
 
-def helper(argv, value=None):
+def helper(argv, value=None, timeout=STORE_TIMEOUT):
     """Run a store helper, passing any secret on stdin. Returns (code, stdout)."""
     try:
         done = subprocess.run(
@@ -226,7 +230,7 @@ def helper(argv, value=None):
             input=value,
             capture_output=True,
             text=True,
-            timeout=STORE_TIMEOUT,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as error:
         raise StoreError("unavailable", f"{argv[0]} timed out") from error
@@ -1849,6 +1853,24 @@ def forget(config_path):
     return {"ok": True, "configured": False}
 
 
+def unlock(config_path):
+    """Ask the keyring to unlock, which shows its password prompt. Only ever
+    run on a click: a background poll must never raise a prompt."""
+    if not os.path.exists(config_path):
+        raise NotConfigured("no station connected yet")
+    config = read_yaml(load_yaml(), config_path)
+    if config.get("secret_store") != SecretService.name:
+        raise BridgeError("only a Secret Service keyring can be unlocked from here")
+    store = SecretService()
+    if store.locked():
+        # The search's output, which holds the secret, is dropped here.
+        helper(["secret-tool", "search", "--unlock", *store.attributes(device_id(config), "auth_key")],
+               timeout=UNLOCK_TIMEOUT)
+        if store.locked():
+            raise StoreError("locked", "keyring is still locked")
+    return {"ok": True, "locked": False}
+
+
 def session_lock():
     """Serialize bridge runs: a click can land while a poll holds the session."""
     runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
@@ -1865,6 +1887,8 @@ def run(args):
         return migrate_secrets(config)
     if args.command == "forget":
         return forget(config)
+    if args.command == "unlock":
+        return unlock(config)
     if args.command == "ip-mode":
         return set_ip_mode(config, args.mode)
     if args.command == "transport":
@@ -1896,6 +1920,7 @@ def main():
     commands.add_parser("migrate-secrets")
     commands.add_parser("setup")
     commands.add_parser("forget")
+    commands.add_parser("unlock")
     mode = commands.add_parser("ip-mode")
     mode.add_argument("mode", choices=IP_MODES)
     transport = commands.add_parser("transport")

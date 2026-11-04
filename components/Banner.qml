@@ -1,15 +1,20 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Boxed notice in the accent colour: an icon, a bold title and a line of
-// detail, for something worth acting on that is not an error.
+// detail, for something worth acting on that is not an error. With
+// actionText it gets a button on the right.
 Rectangle {
   id: banner
   required property Theme theme
   property string title: ""
   property string text: ""
   property int icon: 0xF0026 // alert
+  property string actionText: ""
+  property bool actionEnabled: true
+  signal actionClicked()
 
   readonly property color accent: Commons.Color.accent
 
@@ -34,7 +39,7 @@ Rectangle {
     id: bannerText
     anchors.left: bannerIcon.right
     anchors.leftMargin: Style.space(14)
-    anchors.right: parent.right
+    anchors.right: actionButton.visible ? actionButton.left : parent.right
     anchors.rightMargin: Style.space(14)
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.space(3)
@@ -61,5 +66,19 @@ Rectangle {
       font.pixelSize: Style.font.caption
       wrapMode: Text.Wrap
     }
+  }
+
+  Button {
+    id: actionButton
+    visible: banner.actionText !== ""
+    anchors.right: parent.right
+    anchors.rightMargin: Style.space(14)
+    anchors.verticalCenter: parent.verticalCenter
+    text: banner.actionText
+    bordered: true
+    enabled: banner.actionEnabled
+    foreground: banner.theme.foreground
+    fontFamily: banner.theme.fontFamily
+    onClicked: banner.actionClicked()
   }
 }

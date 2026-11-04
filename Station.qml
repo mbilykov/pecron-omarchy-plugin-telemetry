@@ -171,6 +171,30 @@ Item {
     station.settingsChanged()
   }
 
+  // Shows the keyring's password prompt; see `pecron-bridge unlock`. Only
+  // ever on a click, never from a poll.
+  property bool unlockBusy: false
+  property string unlockError: ""
+
+  function unlock() {
+    if (unlockProc.running) return
+    station.unlockBusy = true
+    station.unlockError = ""
+    unlockProc.running = true
+  }
+
+  function handleUnlock(raw) {
+    station.unlockBusy = false
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      station.unlockError = result.error || "Bridge failed"
+      return
+    }
+    station.storeIssue = ""
+    station.errorText = ""
+    station.refresh()
+  }
+
   // Signs in to the Pecron cloud and keeps the account in the keyring, or
   // forgets it; see `pecron-bridge cloud`. The password goes over stdin.
   property bool cloudBusy: false
@@ -298,6 +322,12 @@ Item {
   Process {
     id: transportProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleTransport(text) }
+  }
+
+  Process {
+    id: unlockProc
+    command: station.bridgeCommand(["unlock"])
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleUnlock(text) }
   }
 
   Process {

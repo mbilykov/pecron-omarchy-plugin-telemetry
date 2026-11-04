@@ -171,6 +171,21 @@ Column {
     }
   }
 
+  // The keyring holding the station's key is locked.
+  Banner {
+    visible: page.station.storeIssue === "locked"
+    width: parent.width
+    theme: page.theme
+    icon: 0xF033E // lock
+    title: "Keyring locked"
+    text: page.station.unlockBusy ? "Enter the keyring password in the prompt…"
+      : page.station.unlockError !== "" ? page.station.unlockError
+      : "The station's key is in your keyring. Unlock it to reach the station."
+    actionText: "Unlock"
+    actionEnabled: !page.station.unlockBusy
+    onActionClicked: page.station.unlock()
+  }
+
   // The cloud's daily request limit is near.
   Banner {
     visible: page.cloudUsage !== null && page.cloudUsage.near
@@ -392,7 +407,8 @@ Column {
   }
 
   Text {
-    visible: page.station.errorText !== ""
+    // A locked keyring has its banner up top instead.
+    visible: page.station.errorText !== "" && page.station.storeIssue !== "locked"
     width: parent.width
     textFormat: Text.PlainText
     text: page.station.errorText
