@@ -7,6 +7,7 @@
     pecron-bridge [--config FILE] migrate-secrets
     pecron-bridge [--config FILE] setup < REQUEST
     pecron-bridge [--config FILE] forget
+    pecron-bridge [--config FILE] ip-mode {auto|fixed}
 
 Protocol code is vendored under vendor/pecron_monitor. import-config copies the
 fields this bridge needs out of a pecron-monitor config.yaml, leaving the cloud
@@ -23,7 +24,11 @@ so the password never becomes a process argument:
 
 login keeps only the cloud session, in the secret store, for the later steps;
 connect drops it again. connect without lan_ip searches the local network for
-the station. forget removes the config and every stored secret.
+the station.
+
+With lan_ip_mode auto, the default, a status that gets no answer at the saved
+IP searches the home network for the station and saves its new IP. ip-mode
+switches that off for a station whose IP is reserved in the router. forget removes the config and every stored secret.
 
 Every invocation prints exactly one JSON object on stdout, success or failure.
 """
@@ -73,6 +78,12 @@ SCAN_LIMIT = 1024
 # Any public address works: `ip route get` only asks the kernel which
 # interface it would use, and sends nothing.
 ROUTE_PROBE = "1.1.1.1"
+IP_MODES = ("auto", "fixed")
+# After a search that finds nothing, the next one waits this long, doubling up
+# to the cap, so a station that is switched off costs a scan now and then
+# rather than on every poll. A found station resets it.
+SEARCH_BACKOFF_FIRST = 300
+SEARCH_BACKOFF_MAX = 3600
 # The read loop waits this long for one more packet, so it sets the poll
 # latency. The F3000LFP sends its whole snapshot at once.
 PACKET_TIMEOUT = 1.0
@@ -541,6 +552,8 @@ class Station:
         BATTERY_CAPACITY_WH = constants.BATTERY_CAPACITY_WH
         extract_power, extract_soc = monitor_data.extract_power, monitor_data.extract_soc
 
+        self.device = device
+        self.auth_key = auth_key
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
         key = model_key(device.get("name"))
@@ -591,12 +604,6 @@ class Station:
             finally:
                 self.transport.disconnect()
         raise BridgeError("station unreachable, command not sent")
-
-    def status(self):
-        reading = self.read()
-        if reading is None:
-            raise BridgeError("station unreachable")
-        return {"ok": True, "name": self.name, **reading}
 
     def apply(self, output, on):
         self.write(CONTROLS[output], on)
@@ -686,6 +693,124 @@ def find_station(device, auth_key):
     else:
         message = f"no station found on {network}; check that it is on and on this Wi-Fi"
     raise SetupError("not_found", message)
+
+
+def gateway_mac():
+    """The MAC address of the default gateway, which names the home network:
+    another network has a different router even when its subnet is the same."""
+    try:
+        code, out = helper(["ip", "-j", "route", "get", ROUTE_PROBE])
+        route = json.loads(out)[0] if code == 0 else {}
+        gateway, device = route.get("gateway"), route.get("dev")
+        if not gateway or not device:
+            return None
+        code, out = helper(["ip", "-j", "neigh", "show", gateway, "dev", device])
+        entries = json.loads(out) if code == 0 else []
+    except (StoreError, ValueError, IndexError):
+        return None
+    for entry in entries:
+        if entry.get("lladdr"):
+            return entry["lladdr"].lower()
+    return None
+
+
+def search_state_path():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return os.path.join(runtime, f"pecron-search-{os.getuid()}.json")
+
+
+def search_due(now):
+    try:
+        with open(search_state_path(), encoding="utf-8") as handle:
+            state = json.load(handle)
+        return now >= float(state.get("next_at", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return True
+
+
+def search_failed(now):
+    try:
+        with open(search_state_path(), encoding="utf-8") as handle:
+            interval = float(json.load(handle).get("interval", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        interval = 0
+    interval = min(SEARCH_BACKOFF_MAX, interval * 2) if interval else SEARCH_BACKOFF_FIRST
+    with open(search_state_path(), "w", encoding="utf-8") as handle:
+        json.dump({"next_at": now + interval, "interval": interval}, handle)
+
+
+def search_reset():
+    try:
+        os.unlink(search_state_path())
+    except FileNotFoundError:
+        pass
+
+
+def update_config(config_path, **changes):
+    """Rewrite config.yaml with some fields changed, keeping the rest."""
+    yaml = load_yaml()
+    config = read_yaml(yaml, config_path)
+    config.update(changes)
+    write_config(yaml, config_path, config)
+
+
+def ip_mode(device):
+    mode = device.get("lan_ip_mode")
+    return mode if mode in IP_MODES else "auto"
+
+
+def remember_home(config_path, device):
+    """Record the home network once the station answers on it, for a config
+    from before searching existed or set up away from home."""
+    if ip_mode(device) != "auto" or device.get("home_gateway"):
+        return
+    gateway = gateway_mac()
+    if gateway:
+        update_config(config_path, home_gateway=gateway)
+
+
+def relocate(config_path, station):
+    """Find a station that stopped answering at its saved IP, if it is allowed,
+    on the home network and due. Returns a reading, or None."""
+    device = station.device
+    if ip_mode(device) != "auto" or not device.get("home_gateway"):
+        return None
+    if gateway_mac() != device["home_gateway"]:
+        return None
+    now = time.time()
+    if not search_due(now):
+        return None
+    try:
+        lan_ip, reading = find_station(device, station.auth_key)
+    except SetupError:
+        search_failed(now)
+        return None
+    search_reset()
+    if lan_ip != device.get("lan_ip"):
+        update_config(config_path, lan_ip=lan_ip)
+    return {**reading, "lan_ip": lan_ip, "lan_ip_changed": True}
+
+
+def status(config_path, station):
+    reading = station.read()
+    if reading is not None:
+        remember_home(config_path, station.device)
+        reading = {**reading, "lan_ip": station.device.get("lan_ip")}
+    else:
+        reading = relocate(config_path, station)
+    if reading is None:
+        raise BridgeError("station unreachable")
+    return {"ok": True, "name": station.name, "lan_ip_mode": ip_mode(station.device), **reading}
+
+
+def set_ip_mode(config_path, mode):
+    if not os.path.exists(config_path):
+        raise NotConfigured("no station connected yet")
+    changes = {"lan_ip_mode": mode}
+    if mode == "auto":
+        search_reset()
+    update_config(config_path, **changes)
+    return {"ok": True, "lan_ip_mode": mode}
 
 
 class Setup:
@@ -810,6 +935,12 @@ class Setup:
 
         save_secrets(self.store, device, {"auth_key": auth_key})
         device["secret_store"] = self.store.name
+        device["lan_ip_mode"] = "auto"
+        # The station answered, so this is its network. One saved unseen is
+        # recorded on its first good poll instead.
+        gateway = gateway_mac() if reading else None
+        if gateway:
+            device["home_gateway"] = gateway
         write_config(load_yaml(), self.config_path, device)
         self.store.delete(SESSION_OWNER, SESSION_KIND)
         return {"ok": True, "name": device["name"], "lan_ip": device["lan_ip"], **reading}
@@ -838,6 +969,7 @@ def forget(config_path):
     for store in stores(config_path):
         if store.available():
             store.delete(SESSION_OWNER, SESSION_KIND)
+    search_reset()
     try:
         os.unlink(config_path)
     except FileNotFoundError:
@@ -861,6 +993,8 @@ def run(args):
         return migrate_secrets(config)
     if args.command == "forget":
         return forget(config)
+    if args.command == "ip-mode":
+        return set_ip_mode(config, args.mode)
     logging.disable(logging.CRITICAL)
     if args.command == "setup":
         return Setup(config).run(read_request())
@@ -868,7 +1002,7 @@ def run(args):
     with session_lock():
         if args.command == "set":
             return station.apply(args.output, args.state == "on")
-        return station.status()
+        return status(config, station)
 
 
 def main():
@@ -884,6 +1018,8 @@ def main():
     commands.add_parser("migrate-secrets")
     commands.add_parser("setup")
     commands.add_parser("forget")
+    mode = commands.add_parser("ip-mode")
+    mode.add_argument("mode", choices=IP_MODES)
     args = parser.parse_args()
 
     try:
