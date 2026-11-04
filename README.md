@@ -116,6 +116,13 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
 | `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`. An empty list leaves the icon. |
 
+A fault the station reports, such as Fan Failure or Inverter Output Overload,
+shows as a red banner at the top of the panel, with what to do about it, and
+so does protection mode. The advice for overload and temperature follows the
+F3000 manual; the rest is common practice. The fault names are the ones the
+station sends, which differ from the alarm codes on its screen. The station
+gives no fan state or speed: the screen has a fan symbol, but it is not sent.
+
 The widget shows Offline after two failed polls in a row, usually within about
 a minute. Until then the bar and panel keep showing the last reading; after that
 the panel dims it and disables the switches.

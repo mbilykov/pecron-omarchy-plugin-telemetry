@@ -32,7 +32,8 @@ The bridge's `status` command currently passes on only part of this. See
 | Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). |
 | Extra packs | `charging_pack_data_jdb[0..5]` | 6 empty slots | Per slot: number, status (4 = not connected), V, A, °C, %. |
 | Extra pack connected | `add_bat_status_hm` | false | Flag. |
-| Device status | `device_status_hm` | 0 | Status code. The known labels are for the E3800 and don't fit the F3000 (0 = "Shut Down" while AC is on). |
+| Device status | `device_status_hm` | 0 | Status code. The F3000's own TSL names 0 Shutdown, 1 Charging, 2 DC discharge, 3 AC discharge, 4 Standby, 5 Protection, yet it reads 0 while AC is on, so the names are doubtful. The panel uses only 5, as protection mode, and that is not yet seen on a real station. |
+| Fault alarm | `FAULT_ALARM_ENUM` (67) | absent | Sent only while a fault is on, never in a normal reading. 72 codes in the TSL, such as 1 Battery Pack Overtemperature, 21 Inverter Output Overload, 24 Fan Failure; setup saves their names as `fault_labels`. The panel shows a banner for it. Not yet seen on a real station, so whether it comes as one code or a list is a guess; both are read. |
 | UPS | `ups_status_hm` | false | Whether UPS mode is active. |
 | AC on | `ac_switch_hm` | true | AC output state. Writable. |
 | DC on | `dc_switch_hm` | false | DC output state. Writable. |
