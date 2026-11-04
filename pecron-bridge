@@ -867,6 +867,20 @@ def find_bluetooth(device_key, scan=True):
             pass
 
 
+def on_station_network(lan_ip):
+    """Whether this computer reaches the IP directly, on the same subnet. With
+    no such route, because the router is down, Wi-Fi is off or this is another
+    network, Wi-Fi cannot reach the station and is not worth a timeout. A
+    station that is off still has its route, so it is not mistaken for this.
+    Asks the kernel only; sends nothing."""
+    try:
+        code, out = helper(["ip", "-j", "route", "get", str(lan_ip)])
+        route = json.loads(out)[0] if code == 0 else None
+    except (StoreError, ValueError, IndexError):
+        return True  # Can't tell: let Wi-Fi try, as before.
+    return bool(route) and not route.get("gateway") and route.get("type", "unicast") == "unicast"
+
+
 def transport_mode(device):
     mode = device.get("transport")
     return mode if mode in TRANSPORT_MODES else "auto"
@@ -911,7 +925,11 @@ class Station:
         wanted = modes or (("wifi", "bluetooth") if mode == "auto" else (mode,))
         # (name, transport) in the order they are tried.
         self.transports = []
-        if "wifi" in wanted and device.get("lan_ip"):
+        # Why Wi-Fi was left out, for the error when nothing answers.
+        self.skipped = ""
+        if "wifi" in wanted and device.get("lan_ip") and not on_station_network(device["lan_ip"]):
+            self.skipped = "wifi: not on the station's network"
+        elif "wifi" in wanted and device.get("lan_ip"):
             self.transports.append(("wifi", LocalTransport(
                 device["lan_ip"],
                 auth_key,
@@ -1196,7 +1214,8 @@ def status(config_path, station):
     else:
         reading = relocate(config_path, station)
     if reading is None:
-        reasons = [f"{name}: {t.last_error}" for name, t in station.transports if getattr(t, "last_error", "")]
+        reasons = [station.skipped] if station.skipped else []
+        reasons += [f"{name}: {t.last_error}" for name, t in station.transports if getattr(t, "last_error", "")]
         raise BridgeError("station unreachable" + (f" ({'; '.join(reasons)})" if reasons else ""))
     return {
         "ok": True,
