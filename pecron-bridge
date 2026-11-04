@@ -22,13 +22,15 @@ migrate-secrets moves an auth_key left in config.yaml into the store.
 setup connects a station from the panel in steps, each one JSON line on stdin,
 so the password never becomes a process argument:
 
-    {"step": "login", "email": ..., "password": ..., "region": "na"|"eu"|"cn"}
+    {"step": "login", "email": ..., "password": ..., "region": "na"|"eu"|"cn",
+     "cloud": false}
     {"step": "find", "device_key": ...}
     {"step": "connect", "device_key": ..., "product_key": ..., "name": ...,
      "lan_ip": ..., "force": false}
 
 login keeps only the cloud session, in the secret store, for the later steps;
-connect drops it again. connect without lan_ip searches the local network for
+connect drops it again. With "cloud": true the session also holds the email
+and password, and connect saves them for the cloud transport and turns it on. connect without lan_ip searches the local network for
 the station.
 
 With lan_ip_mode auto, the default, a status that gets no answer at the saved
@@ -1689,6 +1691,10 @@ class Setup:
                 "password set in the Pecron app first.",
             ) from error
         session = {"token": token["token"], "region": region_id, "expires_at": token.get("expires_at", 0)}
+        if request.get("cloud") is True:
+            # Kept until connect saves it for the cloud transport; without
+            # this choice the password is not kept at all.
+            session.update(email=email, password=password)
         self.store.put(SESSION_OWNER, SESSION_KIND, json.dumps(session))
         devices = cloud_call(self.cloud.get_user_devices, token["token"], region)
         return {"ok": True, "devices": account_devices(devices)}
@@ -1702,6 +1708,7 @@ class Setup:
         expires = (session or {}).get("expires_at") or 0
         if not session or (expires and expires < time.time()):
             raise SetupError("session", "sign-in expired; sign in again")
+        self.account = session
         return session["token"], session["region"]
 
     def find(self, request):
@@ -1784,7 +1791,17 @@ class Setup:
         if not device.get("lan_ip"):
             device.pop("lan_ip", None)
 
-        save_secrets(self.store, device, {"auth_key": auth_key})
+        secrets = {"auth_key": auth_key}
+        account = getattr(self, "account", {})
+        if account.get("email") and account.get("password"):
+            # Signed in with "Also use the Pecron cloud": the cloud starts on.
+            secrets.update(
+                cloud_email=account["email"],
+                cloud_password=account["password"],
+                cloud_token=json.dumps({"token": token, "expires_at": account.get("expires_at", 0)}),
+            )
+            device["cloud"] = True
+        save_secrets(self.store, device, secrets)
         device["secret_store"] = self.store.name
         device["transport"] = "auto"
         device["lan_ip_mode"] = "auto"
@@ -1800,6 +1817,7 @@ class Setup:
             "name": device["name"],
             "lan_ip": device.get("lan_ip"),
             "bluetooth": bool(device.get("ble_address")),
+            "cloud": bool(device.get("cloud")),
             **reading,
         }
 

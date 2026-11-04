@@ -263,7 +263,7 @@ Column {
       width: parent.width
       label: "Use the Pecron cloud"
       hint: page.station.cloudBusy && !page.cloudFormOpen ? "signing out…"
-        : page.hasCloud ? "when nothing nearby answers; your account is kept in the keyring"
+        : page.hasCloud ? "when nothing nearby answers; your account is kept encrypted on this computer"
         : "reach it from anywhere; needs your Pecron account"
       checked: page.hasCloud || page.cloudFormOpen
       onToggled: {

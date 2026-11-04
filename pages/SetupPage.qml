@@ -28,6 +28,8 @@ Column {
   property string region: Model.DEFAULT_REGION
   // The IP field shows once a search has failed, or on request.
   property bool manualIp: false
+  // Keep the account for the cloud transport, as Use the Pecron cloud does.
+  property bool keepCloud: false
 
   readonly property color fg: theme.foreground
   // What takes the keyboard when the panel opens on this step.
@@ -51,7 +53,8 @@ Column {
   }
 
   function signIn() {
-    page.send({ step: "login", email: emailField.text, password: passwordField.text, region: page.region })
+    page.send({ step: "login", email: emailField.text, password: passwordField.text,
+      region: page.region, cloud: page.keepCloud })
   }
 
   function findKey() {
@@ -131,6 +134,7 @@ Column {
     page.devices = []
     page.chosen = null
     page.manualIp = false
+    page.keepCloud = false
     page.errorText = ""
     page.errorKind = ""
     passwordField.text = ""
@@ -214,7 +218,9 @@ Column {
 
     Note {
       theme: page.theme
-      text: "Sign in with your Pecron app account. It is used once, to fetch the station's key, and the password is not saved."
+      text: page.keepCloud
+        ? "Sign in with your Pecron app account. It fetches the station's key, and is kept, encrypted on this computer, for the cloud."
+        : "Sign in with your Pecron app account. It is used once, to fetch the station's key, and the password is not saved."
     }
 
     TextField {
@@ -245,6 +251,16 @@ Column {
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       onChanged: function(value) { page.region = value }
+    }
+
+    CheckRow {
+      theme: page.theme
+      width: parent.width
+      label: "Also use the Pecron cloud"
+      hint: "reach the station from anywhere; keeps the password"
+      checked: page.keepCloud
+      last: true
+      onToggled: if (!page.busy) page.keepCloud = !page.keepCloud
     }
 
     Button {
