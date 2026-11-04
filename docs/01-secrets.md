@@ -1,7 +1,6 @@
 # Part 1: Encrypted secrets
 
-Status: done for `auth_key`. The account email and password are stored the same
-way once the cloud transport exists.
+Status: done, for `auth_key` and for the cloud account once the cloud is on.
 
 ## Before
 
@@ -28,8 +27,9 @@ to plain text.
 | Secret | Stored when |
 |--------|-------------|
 | `auth_key` | Always |
-| Account email | The cloud transport is enabled |
-| Account password | The cloud transport is enabled |
+| `cloud_email`, `cloud_password` | The cloud transport is enabled |
+| `cloud_token`, the session, with its expiry | The cloud transport is enabled |
+| `session`, the sign-in between setup steps | During setup only |
 
 Everything else stays in `config.yaml`.
 
@@ -85,6 +85,13 @@ must never do. So before each lookup the bridge reads the default collection's
 `Locked` property over D-Bus with `busctl`, which never prompts, and reports
 `locked` instead of looking up. Secrets are stored in the default collection,
 so that is the one checked.
+
+The panel then shows a Keyring locked banner with an Unlock button. Only that
+click runs `pecron-bridge unlock`, which calls `secret-tool search --unlock`
+for the station's key: the keyring shows its own password prompt, and the
+bridge waits up to 2 minutes for it. This matters when gnome-keyring restarts
+during a session, after a crash for example: the new daemon has no login
+password, so the keyring stays locked until it is unlocked by hand.
 
 ## Open questions
 

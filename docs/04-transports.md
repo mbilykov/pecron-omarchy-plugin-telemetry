@@ -1,26 +1,21 @@
 # Part 4: Bluetooth and cloud transports
 
-Status: Bluetooth done; cloud planned. Requires [encrypted secrets](01-secrets.md)
-and [device onboarding](02-onboarding.md).
+Status: done. Requires [encrypted secrets](01-secrets.md) and
+[device onboarding](02-onboarding.md).
 
-## Today
+## Transports
 
-The bridge reaches the station over Wi-Fi or Bluetooth LE, chosen by
-`transport` in `config.yaml`: `auto` (the default), `wifi` or `bluetooth`. The
-panel's header shows which one gave the current reading, and settings switch
-the mode.
-
-## Plan
-
-A `transport` setting selects the connection:
+The bridge reaches the station over Wi-Fi, Bluetooth LE or the Pecron cloud,
+chosen by `transport` in `config.yaml`:
 
 | Value | Behaviour |
 |-------|-----------|
-| `auto` | Try Wi-Fi, then Bluetooth, then the cloud (not built yet) |
+| `auto` (default) | Wi-Fi, then Bluetooth, then the IP search, then the cloud if it is on |
 | `wifi`, `bluetooth`, `cloud` | Use only that one |
 
-The bridge gets one small interface for all three: read a reading, write a
-switch. The panel shows which transport produced the current reading.
+All three share one small interface: connect, read the status, send a switch,
+disconnect. The panel's header shows which one gave the current reading, and
+settings switch the mode.
 
 ## Comparison
 
@@ -28,9 +23,9 @@ switch. The panel shows which transport produced the current reading.
 |---|---|---|---|
 | Needs | Same network | About 10 m range | Internet on both ends |
 | Keeps a password | No | No | Yes |
-| One read | 2-3 s | About 12 s | |
-| Poll interval | 15 s or more | 30 s works | 70 s recommended, 63 s minimum |
-| Switch confirmed by reading | Yes | Yes, 14-19 s | Delayed reading |
+| One read | 2-3 s | About 12 s | 0.2-0.5 s, from the cloud's copy |
+| Poll interval | 15 s or more | 30 s works | 75 s, 5 min past 1000 requests a day |
+| Switch confirmed by reading | Yes, about 10 s | Yes, 14-19 s | Yes, 10-14 s |
 
 ## Bluetooth
 
@@ -89,25 +84,55 @@ next reading.
 
 ## Cloud
 
-- Vendor the rest of the cloud code. `get_device_properties_rest` and
-  `set_device_property_rest` in `cloud_api.py` work over REST and need no MQTT.
-  Start with REST to avoid the `paho-mqtt` dependency.
-- Requires the stored account password, since tokens expire after 2 hours.
-- Pecron limits an account to about 1280 polls a day, and error `4026` means the
-  limit was reached. Local polling does not count, so the cloud must use a
-  longer interval than Wi-Fi.
-- This lets anyone holding the account switch outputs from anywhere, so it stays
-  off until you enable it.
+Off until `pecron-bridge cloud enable`, or Use the Pecron cloud under the cog,
+signs in with the account. Anyone holding the account can switch outputs from
+anywhere, so it is opt-in.
+
+- **Account.** The email, password and session token go to the secret store
+  under `cloud_email`, `cloud_password` and `cloud_token`. The token is a JWT
+  valid for 30 days, and the API has no refresh, so the password is kept to
+  sign in again when it expires or is refused. `cloud disable` deletes all
+  three and turns `transport: cloud` back into `auto`.
+- **REST only.** Reads use `getDeviceBusinessAttributes` and switches
+  `batchControlDevice`, the endpoints of the vendored `cloud_api.py`, called by
+  the bridge's own `CloudTransport` so it sees error codes and timestamps that
+  the vendored functions drop. No MQTT, so no `paho-mqtt`.
+- **Age.** The cloud keeps what the station last reported. Every property
+  carries `createTime`, when the station sent it, and the newest becomes the
+  reading's `read_at`; the panel shows that age, not the poll's. The station
+  reports within 1-4 s of a change and otherwise rarely, sometimes 10 minutes
+  apart, so an old reading is normal.
+- **Online.** Past 5 minutes without a report, the bridge asks the account's
+  device list for `onlineStatus`, at most every 10 minutes. Only an explicit
+  offline there makes the poll fail. `getDeviceOnlineStatus` answers 404 in the
+  EU region.
+- **Daily limit.** Pecron allows an account about 1280 requests a day and
+  answers `4026` past it; the bridge then leaves the cloud alone for an hour.
+  To stay under it, the cloud is asked at most every 75 s, with the answer
+  cached in `$XDG_RUNTIME_DIR/pecron-cloud-<uid>.json` (mode 600, no secrets)
+  for the polls in between. Requests are counted per local day; from 1000 the
+  interval becomes 5 minutes and the panel shows a banner. A simulated day
+  stays under 1100 requests, even with the station offline throughout.
+- **Switches.** A send is tried at most twice with a 10 s timeout, so a slow
+  network fails in seconds rather than minutes; a send the cloud never took is
+  reported as not sent. It is then confirmed by up to three fresh reads, 5 s
+  apart. Measured from home: send 0.2 s, confirmed on the first read.
 
 ## Failover
 
-- A write goes through one transport. Retry another only when the first clearly
-  did not send, never after a send with an unknown result.
-- Show a cloud reading's real age. Cloud data can lag behind the station.
-- Offline means every enabled transport failed. The time to detect that grows
-  with each transport, so the attempts need an overall limit.
+- `auto` tries the station's own links first, Wi-Fi then Bluetooth, then the
+  IP search, and the cloud last: a station found nearby, even at a new IP,
+  beats a copy of what it last reported.
+- A write goes through one transport. Another is tried only when the first
+  never connected, never after a send with an unknown result.
+- Offline means every enabled transport failed. A failed poll names each
+  one's reason, such as `cloud: station offline; last reported 38 min ago`.
 
 ## Open questions
 
+- When the cloud's daily limit resets: at midnight in some time zone, or over a
+  rolling 24 hours. The panel counts per local day.
+- Whether the Pecron app's own requests count against the same limit. The
+  panel counts only this computer's.
 - Whether a station without Wi-Fi set up at all can be connected: setup still
   needs the cloud for the key.

@@ -3,11 +3,11 @@
 Bar widget for a Pecron power station: charge in the bar, and a panel with
 telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
-It reaches the station over local Wi-Fi (TCP 6607) or Bluetooth LE. You connect
-a station by signing in to your Pecron account from the panel once, and its key
-is kept encrypted in your keyring. If the station's IP changes, the plugin finds
-it again on your home network. The cloud is planned: see the
-[roadmap](docs/roadmap.md).
+It reaches the station over local Wi-Fi (TCP 6607) or Bluetooth LE, and, if you
+turn it on, through the Pecron cloud from anywhere. You connect a station by
+signing in to your Pecron account from the panel once, and its key is kept
+encrypted in your keyring. If the station's IP changes, the plugin finds it
+again on your home network.
 
 ## Connect a station
 
@@ -83,6 +83,10 @@ widget shows Key missing until you move it:
 
 It removes the key from `config.yaml` only after reading it back from the store.
 
+The cloud, when you turn it on, keeps your account email, password and
+session in the same store, as "Pecron … cloud_email", "cloud_password" and
+"cloud_token". Turning it off deletes them.
+
 pecron-monitor's own `config.yaml`, if you used it, contains your email and
 password in plain text. The plugin does not use that file after the import. To
 remove them, delete the `email` and `password` lines or the whole file.
@@ -120,11 +124,14 @@ the plugin folder.
 | `"ok": true` | Connection works | Wait for the next poll, or middle-click the widget |
 | `station unreachable` | No answer at the saved IP | See below |
 | `no station connected yet` | Not connected yet | Follow [Connect a station](#connect-a-station) |
-| `keyring is locked` | The panel shows Keyring locked | Unlock the login keyring, for example by logging in again or in Seahorse. The widget never asks for the password itself |
+| `keyring is locked` | The panel shows Keyring locked | Click Unlock on the panel and enter the keyring password (`./pecron-bridge unlock`). Polls never ask for it by themselves |
 | `auth_key is still in plain text` | Config from an earlier version | Run `./pecron-bridge migrate-secrets` |
 | `auth_key is not in the secret store` | The key was deleted from the keyring | Disconnect the station from the cog and connect it again |
 | `no Secret Service keyring` / `not available` | The saved store can't be reached | Start gnome-keyring, or install the one named in `secret_store` |
 | `missing Python module` | Dependency not installed | Install the packages from step 1 |
+| `cloud: station offline` | The cloud has not heard from the station either | The station is off or has lost its Wi-Fi |
+| `cloud: daily cloud request limit reached` | The account's requests for the day are spent | The cloud is tried again after an hour; use Wi-Fi or Bluetooth meanwhile |
+| `cloud: cloud sign-in failed` | The saved password no longer works | Turn Use the Pecron cloud off and on under the cog, and sign in again |
 
 ### If the IP changed
 
@@ -153,18 +160,34 @@ network:
 Disconnecting the station from the cog and connecting it again works too, but
 needs the Pecron account and internet.
 
-## Wi-Fi or Bluetooth
+## Wi-Fi, Bluetooth or the cloud
 
-Under the cog, Station → Auto, Wi-Fi or Bluetooth picks the connection
-(`./pecron-bridge transport auto|wifi|bluetooth`). Auto, the default, tries
-Wi-Fi first and Bluetooth when Wi-Fi does not answer; the header shows which
-one gave the reading. Picking Auto or Bluetooth looks for the station's
-Bluetooth address first if none is saved, which takes up to 10 s.
+Under the cog, Station → Auto, Wi-Fi, Bluetooth or Cloud picks the connection
+(`./pecron-bridge transport auto|wifi|bluetooth|cloud`). Auto, the default,
+tries Wi-Fi first, Bluetooth when Wi-Fi does not answer, and the cloud last;
+the header shows which one gave the reading. Picking Auto or Bluetooth looks
+for the station's Bluetooth address first if none is saved, which takes up to
+10 s.
 
 Bluetooth needs Python 3.14 or newer, Bluetooth turned on, and the station
 within about 10 m. The plugin never turns Bluetooth on. A reading over
 Bluetooth takes about 12 s and a switch 14-19 s, against 2-3 s and 10 s over
 Wi-Fi.
+
+### The cloud
+
+The cloud reaches the station from anywhere, as long as the station has its
+Wi-Fi and internet. It is off until you tick Use the Pecron cloud under the cog
+and sign in, because it keeps your account password: anyone with the account
+can switch the outputs. Cloud appears among the choices once you are signed in.
+
+- Readings show the age of the station's last report to the cloud. The station
+  reports within seconds of a change and otherwise rarely, so a few minutes is
+  normal.
+- Pecron allows an account about 1280 cloud requests a day. The plugin asks at
+  most every 75 s, and the header shows today's count, such as `65/1280`. From
+  1000 it asks every 5 minutes and shows a banner, so the day's requests last.
+- A switch through the cloud takes about 10-15 s to confirm.
 
 ## Session limit
 
@@ -181,8 +204,11 @@ as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
 ./pecron-bridge ip-mode fixed # never search for a new IP; auto turns it back on
-./pecron-bridge transport auto # or wifi, or bluetooth
+./pecron-bridge transport auto # or wifi, bluetooth or cloud
+./pecron-bridge cloud enable  # asks for the account email and password
+./pecron-bridge cloud disable # forget the account
 ./pecron-bridge forget        # remove the config and the station's key
+./pecron-bridge unlock        # show the keyring's password prompt
 ```
 
 Each run prints one JSON object and exits non-zero on failure. `setup` is the
