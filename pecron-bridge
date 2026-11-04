@@ -117,6 +117,14 @@ CLOUD_LIMIT_CODE = 4026
 CLOUD_LIMIT_PAUSE = 3600
 # The limit, roughly, for the panel's count of requests made today.
 CLOUD_DAILY_LIMIT = 1280
+# From this many requests in a day, reads slow down to CLOUD_SAVING_INTERVAL
+# so the rest of the day fits under the limit; the panel's count turns the
+# warning colour at the same point.
+CLOUD_SAVING_FROM = 1000
+CLOUD_SAVING_INTERVAL = 300
+# The online flag costs a request of its own, so it is asked at most this
+# often; a fresh report from the station answers it for free.
+CLOUD_ONLINE_INTERVAL = 600
 CLOUD_TIMEOUT = 10.0
 # A send that timed out may still have landed, and a slow mobile network
 # should not turn one click into minutes of retries.
@@ -1086,14 +1094,22 @@ class CloudTransport:
         try:
             if cache.get("paused_until", 0) > now:
                 raise CloudError("daily cloud request limit reached; waiting before trying again")
-            if self.fresh or now - cache.get("fetched_at", 0) >= CLOUD_MIN_INTERVAL or not cache.get("kv"):
+            saving = cloud_requests_today(cache) >= CLOUD_SAVING_FROM
+            interval = CLOUD_SAVING_INTERVAL if saving else CLOUD_MIN_INTERVAL
+            online = cache.get("online")
+            if self.fresh or now - cache.get("fetched_at", 0) >= interval or not cache.get("kv"):
                 kv, read_at = self.fetch()
-                online = None
-                if read_at is None or now - read_at > CLOUD_STALE:
+                changes = {"fetched_at": now, "kv": kv, "read_at": read_at}
+                if read_at is not None and now - read_at <= CLOUD_STALE:
+                    # A recent report is proof enough that it is online.
+                    online = True
+                    changes.update(online=True, online_at=now)
+                elif online is None or now - cache.get("online_at", 0) >= CLOUD_ONLINE_INTERVAL:
                     online = self.online()
-                self.save_cache(fetched_at=now, kv=kv, read_at=read_at, online=online)
+                    changes.update(online=online, online_at=now)
+                self.save_cache(**changes)
             else:
-                kv, read_at, online = cache["kv"], cache.get("read_at"), cache.get("online")
+                kv, read_at = cache["kv"], cache.get("read_at")
         except (CloudError, StoreError) as error:
             self.last_error = str(error)
             return {}
