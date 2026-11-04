@@ -212,6 +212,15 @@ Column {
     title: "STATION"
     width: parent.width
 
+    CheckRow {
+      theme: page.theme
+      width: parent.width
+      label: "Find it when its IP changes"
+      hint: "home network only, and seldom while the station is off"
+      checked: page.telemetry.lan_ip_mode !== "fixed"
+      onToggled: page.station.setIpMode(checked ? "fixed" : "auto")
+    }
+
     Item {
       width: parent.width
       implicitHeight: forgetButton.implicitHeight
@@ -224,7 +233,7 @@ Column {
         textFormat: Text.PlainText
         text: page.confirmForget
           ? "Removes its key and settings. Click again"
-          : (page.telemetry.name || "Pecron") + " on the local network"
+          : (page.telemetry.name || "Pecron") + (page.telemetry.lan_ip ? " at " + page.telemetry.lan_ip : " on the local network")
         color: page.confirmForget ? page.theme.warning : page.fg
         opacity: page.confirmForget ? 1 : 0.6
         font.family: page.theme.fontFamily

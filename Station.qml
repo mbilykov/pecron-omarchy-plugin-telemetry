@@ -123,6 +123,23 @@ Item {
     station.errorText = ""
   }
 
+  // "auto" searches the home network when the saved IP stops answering;
+  // "fixed" never does. See `pecron-bridge ip-mode`.
+  function setIpMode(mode) {
+    if (ipModeProc.running) return
+    ipModeProc.command = station.bridgeCommand(["ip-mode", mode])
+    ipModeProc.running = true
+  }
+
+  function handleIpMode(raw) {
+    var result = Model.parseResult(raw)
+    if (!result.ok) {
+      station.errorText = result.error || "Bridge failed"
+      return
+    }
+    station.telemetry = Object.assign({}, station.telemetry, { lan_ip_mode: result.lan_ip_mode })
+  }
+
   function isOn(output) {
     if (station.pendingOutput === output) return station.pendingState
     return station.telemetry[output + "_on"] === true
@@ -185,6 +202,11 @@ Item {
     id: forgetProc
     command: station.bridgeCommand(["forget"])
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleForget(text) }
+  }
+
+  Process {
+    id: ipModeProc
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleIpMode(text) }
   }
 
   Process {
