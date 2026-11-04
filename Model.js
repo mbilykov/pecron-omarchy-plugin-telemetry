@@ -21,7 +21,14 @@ var STORE_LABELS = {
   missing: "Key missing"
 }
 
-function icon(state, online, storeIssue) {
+// The bar's label while no station is connected, before the sign-in icon. An
+// icon alone gets lost among the bar's other icons.
+var SIGN_IN_LABEL = "pecron:"
+
+// configured is false while no station is connected: the icon then asks to
+// sign in, rather than reading as a station gone offline.
+function icon(state, online, storeIssue, configured) {
+  if (configured === false) return String.fromCodePoint(0xF0342) // login
   if (storeIssue) return String.fromCodePoint(0xF033E) // lock
   if (!online) return String.fromCodePoint(0xF06A6) // power-plug-off
   if (state === "charging") return String.fromCodePoint(0xF0084) // battery-charging
