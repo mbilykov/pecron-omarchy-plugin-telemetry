@@ -10,7 +10,7 @@ QtObject {
   required property var host
 
   readonly property int pollSeconds: Math.max(15, Number(host.setting("pollSeconds", 30)) || 30)
-  // Recorded only for now, as A2 is the one layout there is.
+  // "a2" or "flow"; see Model.LAYOUTS.
   readonly property string layout: Model.layoutSetting(host.setting("layout", Model.DEFAULT_LAYOUT))
   readonly property string powerUnit: Model.unitSetting(host.setting("powerUnit", "W"))
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))

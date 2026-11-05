@@ -84,7 +84,7 @@ Column {
     Grid {
       id: layoutGrid
       width: parent.width
-      columns: 3
+      columns: Model.LAYOUTS.length
       spacing: Style.space(6)
 
       Repeater {
@@ -93,7 +93,7 @@ Column {
         Choice {
           required property var modelData
           theme: page.theme
-          width: (layoutGrid.width - layoutGrid.spacing * 2) / 3
+          width: (layoutGrid.width - layoutGrid.spacing * (layoutGrid.columns - 1)) / layoutGrid.columns
           name: modelData.name
           hint: modelData.hint
           selected: page.prefs.layout === modelData.id

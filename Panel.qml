@@ -208,7 +208,7 @@ Panel {
         }
 
         // The readings page in the layout the settings name: B1 for "flow",
-        // A2 for the rest until they exist.
+        // else A2.
         Loader {
           id: readings
           width: pageScroll.width

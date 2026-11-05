@@ -413,13 +413,11 @@ function batteryFlow(t) {
   return "0 W battery"
 }
 
+// The panel layouts there are. A saved one not listed, such as an id from
+// before a layout was dropped, falls back to DEFAULT_LAYOUT.
 var LAYOUTS = [
-  { id: "a", name: "Classic", hint: "A · columns" },
-  { id: "a2", name: "Battery first", hint: "A2 · boxed" },
-  { id: "flow", name: "Flow", hint: "B1 · diagram" },
-  { id: "rings", name: "Rings", hint: "C · gauges" },
-  { id: "trend", name: "Trend", hint: "D · history" },
-  { id: "term", name: "Terminal", hint: "E · dense" }
+  { id: "a2", name: "Battery first", hint: "boxed" },
+  { id: "flow", name: "Flow", hint: "diagram" }
 ]
 
 var BAR_ITEMS = [

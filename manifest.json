@@ -45,28 +45,12 @@
         "defaultValue": "a2",
         "options": [
           {
-            "value": "a",
-            "label": "Classic"
-          },
-          {
             "value": "a2",
             "label": "Battery first"
           },
           {
             "value": "flow",
             "label": "Flow"
-          },
-          {
-            "value": "rings",
-            "label": "Rings"
-          },
-          {
-            "value": "trend",
-            "label": "Trend"
-          },
-          {
-            "value": "term",
-            "label": "Terminal"
           }
         ]
       },
