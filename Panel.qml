@@ -186,40 +186,61 @@ Panel {
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
-      Readings {
-        id: readings
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        visible: stationState.configured && !root.settingsOpen
-        theme: widgetTheme
-        station: stationState
-        grid: widgetPrefs.grid
-        cursorIndex: root.cursorIndex
-        onSettingsRequested: root.settingsOpen = true
+      // The panel is capped at the screen's height, so a page taller than
+      // that scrolls, by wheel or drag.
+      Flickable {
+        id: pageScroll
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: setupPage.visible ? setupPage.implicitHeight
+          : root.settingsOpen ? settingsPage.implicitHeight : readings.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+
+        Readings {
+          id: readings
+          width: pageScroll.width
+          visible: stationState.configured && !root.settingsOpen
+          theme: widgetTheme
+          station: stationState
+          grid: widgetPrefs.grid
+          cursorIndex: root.cursorIndex
+          onSettingsRequested: root.settingsOpen = true
+        }
+
+        SettingsPage {
+          id: settingsPage
+          width: pageScroll.width
+          visible: stationState.configured && root.settingsOpen
+          theme: widgetTheme
+          station: stationState
+          prefs: widgetPrefs
+          onBackRequested: root.settingsOpen = false
+        }
+
+        SetupPage {
+          id: setupPage
+          width: pageScroll.width
+          visible: !stationState.configured
+          theme: widgetTheme
+          station: stationState
+          onCloseRequested: root.close()
+        }
       }
 
-      SettingsPage {
-        id: settingsPage
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        visible: stationState.configured && root.settingsOpen
-        theme: widgetTheme
-        station: stationState
-        prefs: widgetPrefs
-        onBackRequested: root.settingsOpen = false
+      // Opening the station settings at the bottom brings them into view;
+      // another page starts at its top.
+      Connections {
+        target: readings
+        function onSettingsExpandedChanged() {
+          if (readings.settingsExpanded)
+            Qt.callLater(function() { pageScroll.contentY = Math.max(0, pageScroll.contentHeight - pageScroll.height) })
+        }
       }
-
-      SetupPage {
-        id: setupPage
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        visible: !stationState.configured
-        theme: widgetTheme
-        station: stationState
-        onCloseRequested: root.close()
+      Connections {
+        target: root
+        function onSettingsOpenChanged() { pageScroll.contentY = 0 }
       }
     }
   }
