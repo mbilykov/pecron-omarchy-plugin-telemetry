@@ -119,8 +119,10 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 Under the outputs, STATION SETTINGS opens on a click: ECO, buzzer,
 anti-misoperation, screen dimming, AC charging speed (20-100 %), key
 brightness, when the station turns itself off, and which counter its screen
-shows. A change is confirmed by a reading, like a switch
-(`./pecron-bridge setting CODE on|off|N`). A page taller than the screen
+shows. Clicks apply at once in the panel and go to the station together 1.5 s
+after the last one, in a single write confirmed by a reading
+(`./pecron-bridge settings CODE=on|off|N ...`). A setting the station did not
+take returns to its real value, with the reason under the outputs. A page taller than the screen
 scrolls.
 
 A fault the station reports, such as Fan Failure or Inverter Output Overload,
@@ -225,7 +227,7 @@ such as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge status
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
-./pecron-bridge setting key_light_us 2 # a station setting, by option or on/off
+./pecron-bridge settings key_light_us=2 eco_onoff_us=off # station settings, in one write
 ./pecron-bridge ip-mode fixed # never search for a new IP; auto turns it back on
 ./pecron-bridge transport auto # or wifi, bluetooth or cloud
 ./pecron-bridge cloud enable  # asks for the account email and password

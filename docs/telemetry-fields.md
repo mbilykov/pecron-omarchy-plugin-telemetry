@@ -57,8 +57,9 @@ Declared in the TSL but missing from the read:
 
 All of these are marked writable (RW) in the TSL. The panel's STATION SETTINGS
 block changes all but high-frequency reporting, through `pecron-bridge
-setting`, and confirms each change in a reading, as it does the AC and DC
-switches.
+settings`, and confirms each change in a reading, as it does the AC and DC
+switches. Several settings go in one write packet, which the station applies
+field by field, BOOL and ENUM alike (tested over Wi-Fi).
 
 Number writes carry a meta byte after the tag (sign, decimals, byte count less
 one), as `_ttlv_parse_fields` reads them. Vendored `LocalTransport` leaves it
