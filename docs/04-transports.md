@@ -25,7 +25,7 @@ settings switch the mode.
 | Keeps a password | No | No | Yes |
 | One read | 2-3 s | About 12 s | 0.2-0.5 s, from the cloud's copy |
 | Poll interval | 15 s or more | 30 s works | 75 s, 5 min past 1000 requests a day |
-| Switch confirmed by reading | Yes, about 10 s | Yes, 14-19 s | Yes, 10-14 s |
+| Switch confirmed by reading | Yes, 4-6 s, on the same session | Yes, 14-19 s | Yes, 10-14 s |
 
 ## Bluetooth
 

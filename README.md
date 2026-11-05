@@ -191,7 +191,7 @@ for the station's Bluetooth address first if none is saved, which takes up to
 
 Bluetooth needs Python 3.14 or newer, Bluetooth turned on, and the station
 within about 10 m. The plugin never turns Bluetooth on. A reading over
-Bluetooth takes about 12 s and a switch 14-19 s, against 2-3 s and 10 s over
+Bluetooth takes about 12 s and a switch 14-19 s, against 2-3 s and 4-6 s over
 Wi-Fi.
 
 ### The cloud
@@ -213,9 +213,11 @@ can switch the outputs. Cloud appears among the choices once you are signed in.
 
 The station refuses handshakes after a few sessions in a row, then recovers
 within seconds. Sessions 12 s apart all succeeded; at 1-3 s apart most were
-refused. `pecron-bridge` spaces its retries 5 s apart, so a switch usually takes
-about 10 s and can take up to a minute. Anything else polling the station, such
-as a running `pecron-monitor`, shares this limit.
+refused. `pecron-bridge` spaces its retries 5 s apart, and confirms a switch or
+setting on the session that sent it rather than opening another, so a switch
+usually takes 4-6 s. Right after a poll the station may refuse it; Auto then
+moves on to Bluetooth, about 20 s in all. Anything else polling the station,
+such as a running `pecron-monitor`, shares this limit.
 
 ## Command line
 

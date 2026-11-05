@@ -163,9 +163,11 @@ BLE_REPLY_LIMIT = 12.0
 # How long to listen for the station's advertisement when its address is
 # not cached by BlueZ yet.
 BLE_SCAN_SECONDS = 10
-# A Bluetooth session costs about 8 s to open, so a switch keeps its session
-# for the confirming reads, spaced this far apart.
-BLE_CONFIRM_DELAY = 1.0
+# A switch or setting keeps the session it went over for the confirming
+# reads, spaced this far apart: a new Bluetooth session costs about 8 s, and
+# the station refuses new Wi-Fi sessions in quick succession. Over Wi-Fi a
+# read right after the write already shows the new value.
+SESSION_CONFIRM_DELAY = {"wifi": 0.0, "bluetooth": 1.0}
 # After a search that finds nothing, the next one waits this long, doubling up
 # to the cap, so a station that is switched off costs a scan now and then
 # rather than on every poll. A found station resets it.
@@ -1408,8 +1410,9 @@ class Station:
         is tried only when this one never connected: after a send with no
         answer the command may have landed, and the reading in apply() says.
 
-        Returns (name, transport) for a send apply() confirms on that same
-        transport: Bluetooth, still connected, or the cloud. Otherwise None."""
+        Returns (name, transport) for change() to confirm on that same
+        transport: Wi-Fi or Bluetooth still connected, or the cloud. Otherwise
+        None."""
         control = self.controls.get(code)
         if not control or "W" not in str(control.get("access", "")).upper():
             raise BridgeError(f"{code} is not writable on this device")
@@ -1425,8 +1428,10 @@ class Station:
                 try:
                     # Repeating a write on the same transport is harmless.
                     if transport.send_control(control["id"], value, control.get("type") or "BOOL", verify=False):
-                        held = name == "bluetooth"
-                        return (name, transport) if name in ("bluetooth", "cloud") else None
+                        # Kept open to confirm on: a fresh session would have
+                        # to wait out the station's limit on new ones.
+                        held = name in ("wifi", "bluetooth")
+                        return (name, transport)
                 finally:
                     if not held:
                         transport.disconnect()
@@ -1479,12 +1484,12 @@ class Station:
                     return {"ok": True, "name": self.name, **reading}
             return self.unconfirmed(label, word, reading)
         if sent is not None:
-            held = sent[1]
+            name, held = sent
             # Confirm on the session the command went over.
             try:
                 for _ in range(CONFIRM_ATTEMPTS):
-                    time.sleep(BLE_CONFIRM_DELAY)
-                    reading = self.reading(held.read_status(), "bluetooth") or reading
+                    time.sleep(SESSION_CONFIRM_DELAY.get(name, 1.0))
+                    reading = self.reading(held.read_status(), name) or reading
                     if reading is not None and matches(reading):
                         return {"ok": True, "name": self.name, **reading}
             finally:
