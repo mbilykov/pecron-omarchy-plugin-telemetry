@@ -20,6 +20,8 @@ Column {
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
   readonly property var cloudUsage: Model.cloudUsage(telemetry)
+  // For the panel to scroll the opened settings into view.
+  readonly property bool settingsExpanded: stationSettings.expanded
   readonly property var faultNotice: Model.faultNotice(telemetry)
 
   spacing: Style.space(14)
@@ -426,6 +428,13 @@ Column {
         hasCursor: page.cursorIndex === index
       }
     }
+  }
+
+  StationSettings {
+    id: stationSettings
+    width: parent.width
+    theme: page.theme
+    station: page.station
   }
 
   Text {

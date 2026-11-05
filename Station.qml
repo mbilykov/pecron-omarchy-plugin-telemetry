@@ -38,7 +38,11 @@ Item {
   property int settingsVersion: 0
   property int pollVersion: 0
   property bool pollAgain: false
+  // "ac" or "dc" while a switch runs, or "setting:<code>" for a station
+  // setting, with its value in pendingValue. Polls wait for either.
   property string pendingOutput: ""
+  property var pendingValue: null
+  readonly property bool settingPending: pendingOutput.indexOf("setting:") === 0
   property bool pendingState: false
   property string confirmOutput: ""
   // How long the second click is awaited, and the whole seconds left of it.
@@ -283,6 +287,26 @@ Item {
     station.pendingOutput = output
     station.pendingState = turnOn
     actionProc.command = station.bridgeCommand(["set", output, turnOn ? "on" : "off"])
+    actionProc.running = true
+  }
+
+  // A station setting, as shown: the value being written, else the reading's.
+  function settingValue(code) {
+    if (station.pendingOutput === "setting:" + code) return station.pendingValue
+    var settings = station.telemetry.settings
+    return settings ? settings[code] : undefined
+  }
+
+  // Changes a station setting; see `pecron-bridge setting`. value is a bool
+  // for an on/off setting, else the option's index.
+  function setSetting(code, value) {
+    if (!station.online || station.pendingOutput !== "") return
+    cancelConfirm()
+    station.errorText = ""
+    station.pendingOutput = "setting:" + code
+    station.pendingValue = value
+    actionProc.command = station.bridgeCommand(["setting", code,
+      typeof value === "boolean" ? (value ? "on" : "off") : String(value)])
     actionProc.running = true
   }
 

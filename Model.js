@@ -131,6 +131,37 @@ function faultAdvice(name) {
   return "The station reports this fault."
 }
 
+// The station's settings the panel changes, as `pecron-bridge setting` takes
+// them: on/off ones, and ones picked from options, by index. The names are
+// from the F3000's TSL; see docs/telemetry-fields.md.
+var STATION_SETTINGS = [
+  { code: "eco_onoff_us", label: "ECO", hint: "turns outputs off when nothing draws power" },
+  { code: "beep_voice_us", label: "Buzzer", hint: "beeps on button presses and alarms" },
+  { code: "false_touch_us", label: "Anti-misoperation", hint: "guards the buttons against stray presses" },
+  { code: "auto_light_flag_as", label: "Dim screen when idle", hint: "the station's own display" },
+  { code: "ac_charging_power_ios", label: "AC charging speed", hint: "of the full charging power",
+    options: ["20%", "40%", "60%", "80%", "100%"], short: "charging" },
+  { code: "key_light_us", label: "Key brightness", hint: "button backlight",
+    options: ["Off", "10%", "50%", "100%"], short: "keys" },
+  { code: "device_standy_times_as", label: "Turn off when idle after", hint: "the whole station",
+    options: ["30m", "2h", "6h", "24h", "7d"], short: "off after" },
+  { code: "screen_power_statistics_mode_us", label: "Screen shows", hint: "which energy counter",
+    options: ["PV in", "Grid in", "DC out", "AC out", "Battery"] }
+]
+
+// The settings block's line while folded: the ones most worth a glance.
+function settingsSummary(value) {
+  var parts = []
+  var eco = value("eco_onoff_us")
+  if (typeof eco === "boolean") parts.push("ECO " + (eco ? "on" : "off"))
+  for (var i = 0; i < STATION_SETTINGS.length; i++) {
+    var s = STATION_SETTINGS[i]
+    var v = value(s.code)
+    if (s.short && typeof v === "number" && s.options[v] !== undefined) parts.push(s.short + " " + s.options[v])
+  }
+  return parts.join(" · ")
+}
+
 // The station's own alarms for the banner: { title, text }, or null. A
 // fault names what is wrong and what to do; protection mode alone says the
 // station has stepped in, usually by cutting an output.
