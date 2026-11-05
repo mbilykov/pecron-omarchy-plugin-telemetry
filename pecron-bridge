@@ -3,7 +3,7 @@
 
     pecron-bridge [--config FILE] status
     pecron-bridge [--config FILE] set {ac|dc} {on|off}
-    pecron-bridge [--config FILE] setting CODE {on|off|N}
+    pecron-bridge [--config FILE] settings CODE={on|off|N} [CODE=...]
     pecron-bridge [--config FILE] import-config SOURCE
     pecron-bridge [--config FILE] migrate-secrets
     pecron-bridge [--config FILE] setup < REQUEST
@@ -731,6 +731,19 @@ def local_transport_class():
                     self._connected = False
                     return False
 
+        def send_controls(self, items):
+            """Write several (code, id, value, type) in one packet, which the
+            station applies field by field. True once it answered."""
+            with self._lock:
+                try:
+                    body = b"".join(control_payload(i, v, t) for _, i, v, t in items)
+                    self._sock.sendall(protocol._ttlv_build_packet(0x0013, self._encrypt(body), self._next_pid()))
+                    protocol._ttlv_parse_packet(self._recv_packet())
+                    return True
+                except Exception:
+                    self._connected = False
+                    return False
+
     return Local
 
 
@@ -895,7 +908,11 @@ class BleTransport:
     def send_control(self, control_id, on, ctrl_type="BOOL", verify=False):
         """True once the station acknowledged the write; confirmation is the
         caller's reading, as with LocalTransport."""
-        payload = control_payload(control_id, on, ctrl_type)
+        return self.send_controls([(None, control_id, on, ctrl_type)])
+
+    def send_controls(self, items):
+        """Write several (code, id, value, type) in one packet."""
+        payload = b"".join(control_payload(i, v, t) for _, i, v, t in items)
         try:
             replies = self._send(0x0013, self._cipher().encrypt(payload))
         except OSError:
@@ -1251,10 +1268,16 @@ class CloudTransport:
         code = next((code for code, control in self.controls.items() if control.get("id") == dp_id), None)
         if code is None:
             return False
+        return self.send_controls([(code, dp_id, on, dtype)])
+
+    def send_controls(self, items):
+        """Write several (code, id, value, type) in one request; the API
+        takes a list."""
         pk, dk = self.device["product_key"], self.device["device_key"]
+        data = [{code: bool(value) if dtype.upper() == "BOOL" else int(value)} for code, _, value, dtype in items]
         try:
             self.request("/v2/binding/enduserapi/batchControlDevice", {
-                "data": json.dumps([{code: bool(on) if dtype.upper() == "BOOL" else int(on)}]),
+                "data": json.dumps(data),
                 "deviceList": [{"productKey": pk, "deviceKey": dk}],
                 "type": 2,
             })
@@ -1405,17 +1428,21 @@ class Station:
             names.append(labels.get(str(code)) or f"Unknown fault (alarm {code})")
         return {"faults": names, "protection": kv.get("device_status_hm") == PROTECTION_STATUS}
 
-    def write(self, code, value):
-        """Send through the first transport that takes it. Another transport
-        is tried only when this one never connected: after a send with no
-        answer the command may have landed, and the reading in apply() says.
+    def write(self, changes):
+        """Send {code: value} in one packet through the first transport that
+        takes it. Another transport is tried only when this one never
+        connected: after a send with no answer the command may have landed,
+        and the reading in change() says.
 
         Returns (name, transport) for change() to confirm on that same
         transport: Wi-Fi or Bluetooth still connected, or the cloud. Otherwise
         None."""
-        control = self.controls.get(code)
-        if not control or "W" not in str(control.get("access", "")).upper():
-            raise BridgeError(f"{code} is not writable on this device")
+        items = []
+        for code, value in changes.items():
+            control = self.controls.get(code)
+            if not control or "W" not in str(control.get("access", "")).upper():
+                raise BridgeError(f"{code} is not writable on this device")
+            items.append((code, control["id"], value, control.get("type") or "BOOL"))
         for name, transport in self.transports:
             connected = False
             for attempt in range(self.attempts_for(name, WRITE_ATTEMPTS)):
@@ -1427,7 +1454,7 @@ class Station:
                 held = False
                 try:
                     # Repeating a write on the same transport is harmless.
-                    if transport.send_control(control["id"], value, control.get("type") or "BOOL", verify=False):
+                    if transport.send_controls(items):
                         # Kept open to confirm on: a fresh session would have
                         # to wait out the station's limit on new ones.
                         held = name in ("wifi", "bluetooth")
@@ -1443,46 +1470,63 @@ class Station:
         raise BridgeError("station unreachable, command not sent")
 
     def apply(self, output, on):
-        return self.change(CONTROLS[output], on, lambda reading: reading[f"{output}_on"] == on,
-                           output.upper(), "on" if on else "off")
+        code = CONTROLS[output]
+        return self.change(
+            {code: on},
+            lambda reading: [] if reading[f"{output}_on"] == on else [code],
+            {code: f"{output.upper()} {'on' if on else 'off'}"},
+        )
 
-    def setting(self, code, value):
-        """Change one of STATION_SETTINGS and confirm it in a reading."""
-        allowed = STATION_SETTINGS.get(code)
-        if allowed is None:
-            raise BridgeError(f"{code} is not a setting the panel changes")
-        if allowed == "BOOL":
-            if value not in ("on", "off"):
-                raise BridgeError(f"{code} takes on or off")
-            value = value == "on"
-            word = "on" if value else "off"
-        else:
-            try:
-                value = int(value)
-            except ValueError as error:
-                raise BridgeError(f"{code} takes a number") from error
-            if value not in allowed:
-                raise BridgeError(f"{code} takes {allowed.start} to {allowed.stop - 1}")
-            word = f"to {value}"
-        label = (self.controls.get(code) or {}).get("desc") or code
-        return self.change(code, value, lambda reading: reading.get("settings", {}).get(code) == value,
-                           label, word)
+    def settings(self, pairs):
+        """Change STATION_SETTINGS, given as CODE=VALUE, in one write, and
+        confirm each in a reading."""
+        changes, what = {}, {}
+        for pair in pairs:
+            code, _, value = pair.partition("=")
+            allowed = STATION_SETTINGS.get(code)
+            if allowed is None:
+                raise BridgeError(f"{code} is not a setting the panel changes")
+            if allowed == "BOOL":
+                if value not in ("on", "off"):
+                    raise BridgeError(f"{code} takes on or off")
+                changes[code] = value == "on"
+            else:
+                try:
+                    changes[code] = int(value)
+                except ValueError as error:
+                    raise BridgeError(f"{code} takes a number") from error
+                if changes[code] not in allowed:
+                    raise BridgeError(f"{code} takes {allowed.start} to {allowed.stop - 1}")
+            label = (self.controls.get(code) or {}).get("desc") or code
+            what[code] = f"{label} {value}" if allowed == "BOOL" else f"{label} to {value}"
+        if not changes:
+            raise BridgeError("no settings given")
+        return self.change(
+            changes,
+            lambda reading: [c for c, v in changes.items() if reading.get("settings", {}).get(c) != v],
+            what,
+        )
 
-    def change(self, code, value, matches, label, word):
-        """Write value to code, then read until matches(reading) holds:
-        on the Bluetooth session or through the cloud the write went over,
-        else with fresh sessions."""
-        sent = self.write(code, value)
+    def change(self, changes, missing, what):
+        """Write changes, {code: value}, then read until missing(reading),
+        the codes not yet showing their new value, is empty: on the session
+        or through the cloud the write went over, else with fresh sessions.
+        what names each change for an error, such as "ECO on"."""
+        sent = self.write(changes)
         reading = None
+
+        def done(reading):
+            return reading is not None and not missing(reading)
+
         if sent is not None and sent[0] == "cloud":
             cloud = sent[1]
             cloud.fresh = True
             for _ in range(CLOUD_CONFIRM_ATTEMPTS):
                 time.sleep(CLOUD_CONFIRM_DELAY)
                 reading = self.reading(cloud.read_status(), "cloud", cloud.read_at) or reading
-                if reading is not None and matches(reading):
+                if done(reading):
                     return {"ok": True, "name": self.name, **reading}
-            return self.unconfirmed(label, word, reading)
+            return self.unconfirmed(changes, missing, what, reading)
         if sent is not None:
             name, held = sent
             # Confirm on the session the command went over.
@@ -1490,24 +1534,27 @@ class Station:
                 for _ in range(CONFIRM_ATTEMPTS):
                     time.sleep(SESSION_CONFIRM_DELAY.get(name, 1.0))
                     reading = self.reading(held.read_status(), name) or reading
-                    if reading is not None and matches(reading):
+                    if done(reading):
                         return {"ok": True, "name": self.name, **reading}
             finally:
                 held.disconnect()
-            return self.unconfirmed(label, word, reading)
+            return self.unconfirmed(changes, missing, what, reading)
         for _ in range(CONFIRM_ATTEMPTS):
             time.sleep(RETRY_DELAY)
             reading = self.read(attempts=1) or reading
-            if reading is not None and matches(reading):
+            if done(reading):
                 return {"ok": True, "name": self.name, **reading}
-        return self.unconfirmed(label, word, reading)
+        return self.unconfirmed(changes, missing, what, reading)
 
-    def unconfirmed(self, label, word, reading):
+    def unconfirmed(self, changes, missing, what, reading):
+        """A failed change, naming each part not confirmed in "failed"."""
         if reading is None:
             # The write may well have landed; the station just stopped talking.
-            return {"ok": False, "error": f"{label} {word} sent but not confirmed"}
-        error = f"{label} did not switch {word}"
-        return {"ok": False, "error": error, "name": self.name, **reading}
+            names = ", ".join(what[c] for c in changes)
+            return {"ok": False, "error": f"{names}: sent but not confirmed", "failed": list(changes)}
+        failed = missing(reading)
+        error = "did not switch: " + ", ".join(what[c] for c in failed)
+        return {"ok": False, "error": error, "failed": failed, "name": self.name, **reading}
 
 
 def text_field(request, key):
@@ -2141,8 +2188,8 @@ def run(args):
     with session_lock():
         if args.command == "set":
             return station.apply(args.output, args.state == "on")
-        if args.command == "setting":
-            return station.setting(args.code, args.value)
+        if args.command == "settings":
+            return station.settings(args.changes)
         return status(config, station)
 
 
@@ -2154,9 +2201,8 @@ def main():
     setter = commands.add_parser("set")
     setter.add_argument("output", choices=sorted(CONTROLS))
     setter.add_argument("state", choices=("on", "off"))
-    setting = commands.add_parser("setting")
-    setting.add_argument("code", choices=sorted(STATION_SETTINGS))
-    setting.add_argument("value")
+    settings = commands.add_parser("settings")
+    settings.add_argument("changes", nargs="+", metavar="CODE=VALUE")
     importer = commands.add_parser("import-config")
     importer.add_argument("source")
     commands.add_parser("migrate-secrets")
