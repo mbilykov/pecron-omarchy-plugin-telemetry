@@ -117,6 +117,7 @@ Pecron app and read the value back.
 | Total charge with extra packs | sum over packs | Needs the extra packs' capacities from a table. |
 | Own runtime estimate | energy stored / battery power | Cross-check for `remain_time`. |
 | Energy balance | session and lifetime counters | Totals in and out: in the STATS block. Charged minus delivered: not yet. |
+| Real capacity | amp-hours counted / change in charge | In BATTERY, as ≈ 2917 Wh · 95 %, or how far the current run has got. See [Notes](#notes). |
 | Full charges | all-time energy in / capacity | In the STATS block, as ≈ 3.1. Rough: charging losses count as charged. |
 | Lifetime losses | lifetime charged − lifetime delivered − change in stored energy | Rough. |
 | History and forecast | samples saved on every poll | Charts, "AC IN lost 1m ago", forecast to 0 %. Needs our own storage, because the station keeps no history. |
@@ -143,6 +144,20 @@ the pack drains inside the dead band, or `remain_time` is at 6000, the bridge
 reports `discharging` with stored energy / pack drain as `minutes` and sets
 `minutes_estimated`. The panel rounds that to its leading unit, such as ~46d, and
 says it is an estimate. Drains under 0.5 W stay idle as noise.
+
+**Real capacity is counted, not reported.** The station sends no state of
+health, cycle count or full-charge capacity. The bridge (`track_capacity`)
+adds up the pack current over time between changes of the charge percent,
+so the station's whole-point steps cost nothing. A run ends when the
+percent turns back, or when two readings are more than 330 s apart, as when
+the computer sleeps. A run of at least 20 points gives capacity = amp-hours
+/ span; one outside 50–110 % of the rating is dropped as a counting error.
+The panel shows the median of the last 5, in Wh at the model's nominal
+voltage (51.2 V for the F3000LFP), with the share of the rating. The runs
+live in `~/.local/state/pecron/capacity.json`. The station's percent comes
+from its own count, so a measurement differs from the rating only once the
+station has corrected the percent at full or at empty: full charges to the
+cutoff and deep discharges are what show wear.
 
 **Still to confirm on the F3000:**
 
