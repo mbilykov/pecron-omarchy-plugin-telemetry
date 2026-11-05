@@ -17,6 +17,12 @@ Box {
 
   title: "STATION SETTINGS"
 
+  // Folded again whenever the panel closes, so it opens on the summary.
+  Connections {
+    target: block.station
+    function onOpenedChanged() { if (!block.station.opened) block.expanded = false }
+  }
+
   // The fold line: a summary while folded, and the chevron either way.
   Item {
     width: block.innerWidth
