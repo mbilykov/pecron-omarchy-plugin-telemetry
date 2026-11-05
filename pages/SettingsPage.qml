@@ -215,6 +215,28 @@ Column {
 
   Box {
     theme: page.theme
+    title: "PANEL BLOCKS"
+    width: parent.width
+
+    Repeater {
+      model: Model.PANEL_BLOCKS
+
+      CheckRow {
+        required property var modelData
+        required property int index
+        theme: page.theme
+        width: parent.width
+        label: modelData.label
+        hint: modelData.hint
+        checked: page.prefs.hiddenBlocks.indexOf(modelData.id) < 0
+        last: index === Model.PANEL_BLOCKS.length - 1
+        onToggled: page.prefs.toggleBlock(modelData.id)
+      }
+    }
+  }
+
+  Box {
+    theme: page.theme
     title: "STATION"
     width: parent.width
 

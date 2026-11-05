@@ -25,7 +25,8 @@
         "soc",
         "time"
       ],
-      "gridVoltage": "230"
+      "gridVoltage": "230",
+      "hiddenBlocks": []
     },
     "schema": [
       {
@@ -131,6 +132,23 @@
           {
             "value": "runtime",
             "label": "Runtime at current load"
+          }
+        ]
+      },
+      {
+        "key": "hiddenBlocks",
+        "type": "multiselect",
+        "label": "Hidden panel blocks",
+        "description": "Blocks of the panel to leave out.",
+        "defaultValue": [],
+        "options": [
+          {
+            "value": "stats",
+            "label": "Stats"
+          },
+          {
+            "value": "station_settings",
+            "label": "Station settings"
           }
         ]
       }

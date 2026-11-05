@@ -14,6 +14,8 @@ Column {
   property int cursorIndex: -1
   // Mains standard from the settings.
   property string grid: Model.DEFAULT_GRID
+  // Ids of blocks the settings hide; see Model.PANEL_BLOCKS.
+  property var hiddenBlocks: []
   signal settingsRequested()
   // A folding block opened: the panel scrolls it into view.
   signal revealRequested(Item item)
@@ -441,6 +443,7 @@ Column {
 
   StationStats {
     id: stationStats
+    visible: page.hiddenBlocks.indexOf("stats") < 0
     width: parent.width
     theme: page.theme
     station: page.station
@@ -449,6 +452,7 @@ Column {
 
   StationSettings {
     id: stationSettings
+    visible: page.hiddenBlocks.indexOf("station_settings") < 0
     width: parent.width
     theme: page.theme
     station: page.station

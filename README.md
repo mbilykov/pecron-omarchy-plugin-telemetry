@@ -115,6 +115,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
 | `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`, left to right in this order. Ticking one in settings adds it on the right. An empty list leaves the icon. |
+| `hiddenBlocks` | `[]` | Panel blocks left out, from `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
 
 Under the outputs, STATION SETTINGS opens on a click: ECO, buzzer,
 anti-misoperation, screen dimming, AC charging speed (20-100 %), key

@@ -32,7 +32,8 @@ not even temporarily.
 Not planned yet; in no particular order.
 
 - **Panel blocks.** The readings page becomes a stack of blocks, each one:
-  - shown or hidden from the settings page;
+  - shown or hidden from the settings page (PANEL BLOCKS: Stats and
+    Station settings so far);
   - collapsible to a single line with its key figure, such as "88 % · empty
     ≈ 14:36" for the chart, the state kept across restarts.
   Candidates, besides the existing battery, input/output, outputs and

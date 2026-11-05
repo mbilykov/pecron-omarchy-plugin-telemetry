@@ -426,9 +426,15 @@ function unitSetting(value) {
 // sequence, which Array.isArray rejects, so any array-like value counts, and
 // it is copied into a plain array. Unknown and repeated ids are dropped.
 function barOrder(value) {
+  return knownIds(value, BAR_ITEMS, DEFAULT_BAR_ITEMS)
+}
+
+// A saved list of ids, keeping only those in items, each once and in order;
+// fallback when the saved value is not a list.
+function knownIds(value, items, fallback) {
   var listLike = value !== null && typeof value === "object" && typeof value.length === "number"
-  var ids = listLike ? value : DEFAULT_BAR_ITEMS
-  var known = BAR_ITEMS.map(function(item) { return item.id })
+  var ids = listLike ? value : fallback
+  var known = items.map(function(item) { return item.id })
   var order = []
   for (var i = 0; i < ids.length; i++) {
     var id = String(ids[i])
@@ -437,8 +443,19 @@ function barOrder(value) {
   return order
 }
 
-// The order after ticking or unticking one item: a new one goes last.
-function toggledBarItems(order, id) {
+// Blocks of the readings page that the settings can hide. The rest always
+// show. Saved as the hidden ones, so a block added later starts shown.
+var PANEL_BLOCKS = [
+  { id: "stats", label: "Stats", hint: "energy in and out, all time and this session" },
+  { id: "station_settings", label: "Station settings", hint: "ECO, charging speed, buzzer, screen and auto-off" }
+]
+
+function hiddenBlocks(value) {
+  return knownIds(value, PANEL_BLOCKS, [])
+}
+
+// The list after ticking or unticking one item: a new one goes last.
+function toggledIds(order, id) {
   var next = order.filter(function(other) { return other !== id })
   if (next.length === order.length) next.push(id)
   return next

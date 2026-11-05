@@ -205,6 +205,7 @@ Panel {
           theme: widgetTheme
           station: stationState
           grid: widgetPrefs.grid
+          hiddenBlocks: widgetPrefs.hiddenBlocks
           cursorIndex: root.cursorIndex
           onSettingsRequested: root.settingsOpen = true
           // Down just far enough for the opened block's bottom to show.

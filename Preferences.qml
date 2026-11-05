@@ -16,6 +16,8 @@ QtObject {
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
   // Ids in the order they were added; see Model.barOrder.
   readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
+  // Ids of the readings page's blocks to leave out; see Model.PANEL_BLOCKS.
+  readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
 
   // Applied locally first so the panel redraws on the click itself; the
   // shell.json write comes back through the bar as the same value. Without a
@@ -31,6 +33,10 @@ QtObject {
   }
 
   function toggleBarItem(id) {
-    save({ barItems: Model.toggledBarItems(prefs.barItems, id) })
+    save({ barItems: Model.toggledIds(prefs.barItems, id) })
+  }
+
+  function toggleBlock(id) {
+    save({ hiddenBlocks: Model.toggledIds(prefs.hiddenBlocks, id) })
   }
 }
