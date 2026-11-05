@@ -11,6 +11,8 @@ Item {
   property string sample: ""
   property bool checked: false
   property bool last: false
+  // Wrap a long hint onto more lines instead of cutting it short.
+  property bool wrapHint: false
   signal toggled()
 
   readonly property color fg: theme.foreground
@@ -65,7 +67,8 @@ Item {
       opacity: 0.6
       font.family: check.theme.fontFamily
       font.pixelSize: Style.font.caption
-      elide: Text.ElideRight
+      elide: check.wrapHint ? Text.ElideNone : Text.ElideRight
+      wrapMode: check.wrapHint ? Text.Wrap : Text.NoWrap
     }
   }
 

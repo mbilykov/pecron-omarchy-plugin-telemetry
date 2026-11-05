@@ -90,6 +90,7 @@ Box {
         theme: block.theme
         label: setting.modelData.label
         hint: setting.pending ? "Changing…" : setting.modelData.hint
+        wrapHint: true
         checked: setting.value === true
         onToggled: if (block.usable && typeof setting.value === "boolean")
           block.station.setSetting(setting.modelData.code, !setting.value)
