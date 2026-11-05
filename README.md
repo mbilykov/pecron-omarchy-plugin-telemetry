@@ -111,7 +111,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `pollSeconds` | `30` | Refresh interval, minimum 15. The open panel refreshes every 15 s. |
-| `layout` | `"a2"` | Panel layout. Only `a2`, Battery first, exists so far. |
+| `layout` | `"a2"` | Panel layout: `a2`, Battery first, or `flow`, the power flow from sources through the battery to the outlets (design B1). The others show A2 until they exist. |
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
 | `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`, left to right in this order. Ticking one in settings adds it on the right. An empty list leaves the icon. |
@@ -254,7 +254,7 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `Station.qml` | The latest reading, polling the bridge, and the AC/DC switches |
 | `Preferences.qml` | The widget's settings, read from and saved to `shell.json` |
 | `Model.js` | Formatting and computed values, with no QML |
-| `pages/` | The readings page (layout A2), the settings page and the setup page |
+| `pages/` | The readings pages (`Readings.qml` for layout A2, `FlowReadings.qml` for B1), the settings page and the setup page |
 | `components/` | Building blocks shared by the pages, and `Theme.qml` with their colors and sizes |
 
 ## Vendored code

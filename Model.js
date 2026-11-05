@@ -395,6 +395,17 @@ function etaLabel(t, now) {
   return "holding steady"
 }
 
+// Layout B1's balance row: input + battery = output + losses, in W. The
+// battery counts what it gives, so it is negative while charging.
+function powerBalance(t) {
+  return [
+    { label: "INPUT", w: t.input_w },
+    { label: "+ BATTERY", w: isNumber(t.battery_w) ? -t.battery_w : null },
+    { label: "= OUTPUT", w: t.output_w },
+    { label: "+ LOSSES", w: lossW(t) }
+  ]
+}
+
 function batteryFlow(t) {
   if (!isNumber(t.battery_w)) return "—"
   if (t.battery_w < 0) return signed(t.battery_w) + " W from battery"
@@ -405,7 +416,7 @@ function batteryFlow(t) {
 var LAYOUTS = [
   { id: "a", name: "Classic", hint: "A · columns" },
   { id: "a2", name: "Battery first", hint: "A2 · boxed" },
-  { id: "flow", name: "Flow", hint: "B · diagram" },
+  { id: "flow", name: "Flow", hint: "B1 · diagram" },
   { id: "rings", name: "Rings", hint: "C · gauges" },
   { id: "trend", name: "Trend", hint: "D · history" },
   { id: "term", name: "Terminal", hint: "E · dense" }

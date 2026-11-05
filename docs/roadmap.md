@@ -47,6 +47,6 @@ Not planned yet; in no particular order.
     same since this widget was connected, from a baseline saved at setup,
     and per day or week from the history; net energy, rough lifetime
     losses, how often it ran on battery.
-- **Other layouts:** B Energy flow, C Rings, E Terminal.
+- **Other layouts:** C Rings, E Terminal. B1, Flow, is in.
 - **Tooling:** tests for `Model.js` and the bridge (none exist yet),
   `qmllint`, `ruff`.

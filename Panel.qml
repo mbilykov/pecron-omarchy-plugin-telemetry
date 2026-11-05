@@ -198,23 +198,47 @@ Panel {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
 
-        Readings {
+        // Down just far enough for an opened block's bottom to show.
+        function reveal(item) {
+          Qt.callLater(function() {
+            var bottom = item.mapToItem(pageScroll.contentItem, 0, item.height).y
+            var most = Math.max(0, pageScroll.contentHeight - pageScroll.height)
+            pageScroll.contentY = Math.min(most, Math.max(pageScroll.contentY, bottom - pageScroll.height))
+          })
+        }
+
+        // The readings page in the layout the settings name: B1 for "flow",
+        // A2 for the rest until they exist.
+        Loader {
           id: readings
           width: pageScroll.width
           visible: stationState.configured && !root.settingsOpen
-          theme: widgetTheme
-          station: stationState
-          grid: widgetPrefs.grid
-          hiddenBlocks: widgetPrefs.hiddenBlocks
-          cursorIndex: root.cursorIndex
-          onSettingsRequested: root.settingsOpen = true
-          // Down just far enough for the opened block's bottom to show.
-          onRevealRequested: function(item) {
-            Qt.callLater(function() {
-              var bottom = item.mapToItem(pageScroll.contentItem, 0, item.height).y
-              var most = Math.max(0, pageScroll.contentHeight - pageScroll.height)
-              pageScroll.contentY = Math.min(most, Math.max(pageScroll.contentY, bottom - pageScroll.height))
-            })
+          sourceComponent: widgetPrefs.layout === "flow" ? flowLayout : batteryFirstLayout
+        }
+
+        Component {
+          id: batteryFirstLayout
+          Readings {
+            theme: widgetTheme
+            station: stationState
+            grid: widgetPrefs.grid
+            hiddenBlocks: widgetPrefs.hiddenBlocks
+            cursorIndex: root.cursorIndex
+            onSettingsRequested: root.settingsOpen = true
+            onRevealRequested: function(item) { pageScroll.reveal(item) }
+          }
+        }
+
+        Component {
+          id: flowLayout
+          FlowReadings {
+            theme: widgetTheme
+            station: stationState
+            grid: widgetPrefs.grid
+            hiddenBlocks: widgetPrefs.hiddenBlocks
+            cursorIndex: root.cursorIndex
+            onSettingsRequested: root.settingsOpen = true
+            onRevealRequested: function(item) { pageScroll.reveal(item) }
           }
         }
 

@@ -1,0 +1,102 @@
+import QtQuick
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+import "../Model.js" as Model
+
+// One output's switch in layout B1, half the page wide: its name, a line on
+// its state, and the switch. Turning it off asks for a second click as in
+// OutputRow, and the whole card takes the click.
+Rectangle {
+  id: card
+  required property Theme theme
+  required property var station
+  property string output: ""
+  property bool hasCursor: false
+  // Mains standard from the settings, for the bypass voltage warning.
+  property string grid: Model.DEFAULT_GRID
+
+  readonly property color fg: theme.foreground
+  readonly property var telemetry: station.telemetry
+  readonly property bool hot: hasCursor || cardMouse.containsMouse
+  readonly property bool confirming: station.confirmOutput === output
+  readonly property color warning: theme.warning
+  readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
+  readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
+  readonly property bool alert: confirming || (gridFault && station.pendingOutput === "")
+
+  // The state line: the prompt while confirming, else what the output does.
+  readonly property string detail: {
+    if (!station.online) return "Unavailable"
+    if (confirming) return station.confirmText(output) + " (" + station.confirmSecondsLeft + " sec)"
+    if (station.pendingOutput === output) return "Switching…"
+    if (!station.isOn(output)) return "off"
+    if (bypass) return Model.bypassNotice(telemetry, grid)
+    if (output === "ac") {
+      var load = Model.loadPercent(telemetry)
+      return load === null ? "on" : "on · " + load + "% load"
+    }
+    return "on · " + Model.watts(telemetry.dc_out_w)
+  }
+
+  implicitHeight: Math.max(cardText.implicitHeight, cardSwitch.implicitHeight) + Style.space(24)
+  opacity: station.online ? 1 : 0.5
+  color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12)
+    : Qt.rgba(fg.r, fg.g, fg.b, hot ? 0.08 : 0.04)
+  border.width: confirming ? Math.max(1, Style.space(2)) : 1
+  border.color: confirming ? warning : hot ? Commons.Color.accent : theme.border
+
+  Behavior on color { ColorAnimation { duration: 100 } }
+
+  Column {
+    id: cardText
+    anchors.left: parent.left
+    anchors.right: cardSwitch.left
+    anchors.leftMargin: Style.space(14)
+    anchors.rightMargin: Style.space(12)
+    anchors.verticalCenter: parent.verticalCenter
+    spacing: Style.space(4)
+
+    Text {
+      width: parent.width
+      textFormat: Text.PlainText
+      text: card.output.toUpperCase() + " output"
+      color: card.fg
+      font.family: card.theme.fontFamily
+      font.pixelSize: Style.font.body
+      font.bold: true
+      elide: Text.ElideRight
+    }
+
+    Text {
+      width: parent.width
+      textFormat: Text.PlainText
+      text: (card.alert ? String.fromCodePoint(0xF0026) + "  " : "") + card.detail // alert
+      color: card.alert ? card.warning : card.fg
+      opacity: card.alert ? 1 : 0.6
+      font.family: card.theme.fontFamily
+      font.pixelSize: Style.font.caption
+      font.bold: card.alert
+      wrapMode: Text.Wrap
+    }
+  }
+
+  ToggleSwitch {
+    id: cardSwitch
+    anchors.right: parent.right
+    anchors.rightMargin: Style.space(12)
+    anchors.verticalCenter: parent.verticalCenter
+    checked: card.station.isOn(card.output)
+    busy: card.station.pendingOutput === card.output
+    foreground: card.fg
+    interactive: false
+  }
+
+  MouseArea {
+    id: cardMouse
+    anchors.fill: parent
+    hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
+    onClicked: card.station.requestToggle(card.output)
+  }
+}
