@@ -2,41 +2,130 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// Bordered group with its title set into the top border. Children stack in a
-// column inside it.
+// Bordered group with a title. Children stack in a column inside it.
+//
+// variant "frame" (layout A2) sets the title into the top border; "card"
+// (layout B1) puts it inside as a dimmed caption, over a faint fill.
+//
+// A foldable box opens and closes on a click: folded, it shows only the
+// summary line. The chevron sits at the end of that line in a frame, and at
+// the end of the title's line in a card, where the whole line takes the
+// click and the summary goes once the box opens.
 Item {
   id: box
   required property Theme theme
   property string title: ""
+  property string variant: "frame"
+  property bool foldable: false
+  property bool expanded: false
+  property string summary: ""
   default property alias content: boxColumn.data
 
-  implicitHeight: boxColumn.implicitHeight + boxColumn.anchors.topMargin + Style.space(10)
+  readonly property bool card: variant === "card"
+  readonly property color fg: theme.foreground
+  // The width children have, inside the side margins.
+  readonly property real innerWidth: width - boxColumn.anchors.leftMargin - boxColumn.anchors.rightMargin
+  readonly property real margin: Style.space(card ? 16 : 12)
+  readonly property bool showFoldLine: foldable && !(card && expanded)
+
+  implicitHeight: boxColumn.y + boxColumn.implicitHeight + Style.space(card ? 14 : 10)
 
   Rectangle {
     anchors.fill: parent
-    anchors.topMargin: boxTitle.height / 2
-    color: "transparent"
+    anchors.topMargin: box.card ? 0 : boxTitle.height / 2
+    color: box.card ? Qt.rgba(box.fg.r, box.fg.g, box.fg.b, 0.04) : "transparent"
     border.width: 1
     border.color: box.theme.border
   }
 
   Text {
     id: boxTitle
-    x: Style.space(8)
-    leftPadding: Style.space(5)
+    x: box.card ? box.margin : Style.space(8)
+    y: box.card ? Style.space(14) : 0
+    leftPadding: box.card ? 0 : Style.space(5)
     rightPadding: Style.space(5)
     textFormat: Text.PlainText
     text: box.title
-    color: box.theme.foreground
+    color: box.fg
+    opacity: box.card ? 0.6 : 1
     font.family: box.theme.fontFamily
     font.pixelSize: Style.font.caption
-    font.letterSpacing: 1.6
+    font.letterSpacing: box.card ? 1.4 : 1.6
 
     // Cuts the border behind the title.
     Rectangle {
       anchors.fill: parent
+      visible: !box.card
       z: -1
       color: Commons.Color.popups.background
+    }
+  }
+
+  readonly property real titleBottom: box.card ? boxTitle.y + boxTitle.height + Style.space(8) : boxTitle.height + Style.space(6)
+
+  // A card's chevron, and its title line taking the click.
+  MouseArea {
+    visible: box.foldable && box.card
+    width: box.width
+    height: boxTitle.y * 2 + boxTitle.height
+    cursorShape: Qt.PointingHandCursor
+    onClicked: box.expanded = !box.expanded
+
+    Text {
+      anchors.right: parent.right
+      anchors.rightMargin: box.margin
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(box.expanded ? 0xF0143 : 0xF0140) // chevron-up/down
+      color: box.fg
+      opacity: 0.6
+      font.family: box.theme.fontFamily
+      font.pixelSize: Style.font.body
+    }
+  }
+
+  // The fold line: the summary while folded, and a frame's chevron.
+  Item {
+    id: foldLine
+    visible: box.showFoldLine
+    x: box.margin
+    y: box.titleBottom
+    width: box.innerWidth
+    height: visible ? Math.max(summaryText.implicitHeight, frameChevron.implicitHeight) + Style.space(4) : 0
+
+    Text {
+      id: summaryText
+      anchors.left: parent.left
+      anchors.right: frameChevron.visible ? frameChevron.left : parent.right
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      visible: !box.expanded
+      textFormat: Text.PlainText
+      text: box.summary
+      color: box.fg
+      opacity: 0.6
+      font.family: box.theme.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: frameChevron
+      visible: !box.card
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(box.expanded ? 0xF0143 : 0xF0140) // chevron-up/down
+      color: box.fg
+      opacity: 0.6
+      font.family: box.theme.fontFamily
+      font.pixelSize: Style.font.body
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: box.expanded = !box.expanded
     }
   }
 
@@ -44,10 +133,10 @@ Item {
     id: boxColumn
     anchors.left: parent.left
     anchors.right: parent.right
-    anchors.top: parent.top
-    anchors.topMargin: boxTitle.height + Style.space(6)
-    anchors.leftMargin: Style.space(12)
-    anchors.rightMargin: Style.space(12)
+    anchors.leftMargin: box.margin
+    anchors.rightMargin: box.margin
+    // Below the fold line when it shows, with the column's own gap.
+    y: box.titleBottom + (foldLine.visible ? foldLine.height + (implicitHeight > 0 ? spacing : 0) : 0)
     spacing: Style.space(5)
   }
 }

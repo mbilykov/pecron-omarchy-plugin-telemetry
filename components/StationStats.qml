@@ -8,58 +8,17 @@ import "../Model.js" as Model
 Box {
   id: block
   required property var station
-  property bool expanded: false
 
-  readonly property color fg: theme.foreground
   readonly property var energy: station.telemetry.energy
-  readonly property real innerWidth: width - Style.space(24)
 
+  foldable: true
+  summary: Model.statsSummary(block.energy)
   title: "STATS"
 
   // Folded again whenever the panel closes, so it opens on the summary.
   Connections {
     target: block.station
     function onOpenedChanged() { if (!block.station.opened) block.expanded = false }
-  }
-
-  // The fold line: totals while folded, and the chevron either way.
-  Item {
-    width: block.innerWidth
-    implicitHeight: Math.max(summary.implicitHeight, chevron.implicitHeight) + Style.space(4)
-
-    Text {
-      id: summary
-      anchors.left: parent.left
-      anchors.right: chevron.left
-      anchors.rightMargin: Style.space(10)
-      anchors.verticalCenter: parent.verticalCenter
-      visible: !block.expanded
-      textFormat: Text.PlainText
-      text: Model.statsSummary(block.energy)
-      color: block.fg
-      opacity: 0.6
-      font.family: block.theme.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      elide: Text.ElideRight
-    }
-
-    Text {
-      id: chevron
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      textFormat: Text.PlainText
-      text: String.fromCodePoint(block.expanded ? 0xF0143 : 0xF0140) // chevron-up/down
-      color: block.fg
-      opacity: 0.6
-      font.family: block.theme.fontFamily
-      font.pixelSize: Style.font.body
-    }
-
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: block.expanded = !block.expanded
-    }
   }
 
   Text {

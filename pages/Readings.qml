@@ -23,8 +23,6 @@ Column {
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
-  readonly property var cloudUsage: Model.cloudUsage(telemetry)
-  readonly property var faultNotice: Model.faultNotice(telemetry)
 
   spacing: Style.space(14)
 
@@ -78,89 +76,13 @@ Column {
     }
 
     // Connection: how the latest reading arrived and how old it is.
-    Row {
+    LinkStatus {
       id: headerAge
       anchors.right: headerDivider.left
       anchors.rightMargin: Style.space(12)
       anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(6)
-
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: Model.linkIcon(page.telemetry.transport, page.station.online)
-        color: page.fg
-        opacity: page.station.online ? 1 : 0.6
-        font.family: page.theme.fontFamily
-        font.pixelSize: Style.font.body
-      }
-
-      // Cloud requests made today, of the daily limit, then a separator.
-      Row {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: page.cloudUsage !== null
-        spacing: Style.space(6)
-
-        Row {
-          Text {
-            textFormat: Text.PlainText
-            text: page.cloudUsage ? String(page.cloudUsage.used) : ""
-            color: page.fg
-            font.family: page.theme.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            text: page.cloudUsage ? "/" + page.cloudUsage.limit : ""
-            color: page.fg
-            opacity: 0.6
-            font.family: page.theme.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          text: "·"
-          color: page.fg
-          opacity: 0.45
-          font.family: page.theme.fontFamily
-          font.pixelSize: Style.font.caption
-        }
-      }
-
-      Text {
-        id: ageText
-        anchors.verticalCenter: parent.verticalCenter
-        // Room for the widest usual age, so the block keeps its width as the
-        // seconds tick and the icon before it stays put.
-        width: Math.max(implicitWidth, ageRoom.width)
-        textFormat: Text.PlainText
-        text: Model.shortAge(page.station.updatedAt, page.station.now)
-        color: page.fg
-        opacity: 0.6
-        font.family: page.theme.fontFamily
-        font.pixelSize: Style.font.caption
-      }
-
-      TextMetrics {
-        id: ageRoom
-        font: ageText.font
-        text: "00s ago"
-      }
-    }
-
-    MouseArea {
-      id: linkHover
-      anchors.fill: headerAge
-      hoverEnabled: true
-
-      PanelToolTip {
-        visible: linkHover.containsMouse
-        text: Model.linkTooltip(page.telemetry.transport, page.station.online, page.station.updatedAt, page.station.now,
-          page.cloudUsage)
-      }
+      theme: page.theme
+      station: page.station
     }
 
     Rectangle {
@@ -186,48 +108,10 @@ Column {
     }
   }
 
-  // A fault the station reports, or its protection mode.
-  Banner {
-    visible: page.faultNotice !== null
+  Notices {
     width: parent.width
     theme: page.theme
-    level: "error"
-    notice: page.faultNotice
-  }
-
-  // The last poll, switch or setting failed. A locked keyring has its own
-  // banner below.
-  Banner {
-    visible: page.station.errorText !== "" && page.station.storeIssue !== "locked"
-    width: parent.width
-    theme: page.theme
-    level: "error"
-    notice: Model.errorNotice(page.station.errorText)
-  }
-
-  // The keyring holding the station's key is locked.
-  Banner {
-    visible: page.station.storeIssue === "locked"
-    width: parent.width
-    theme: page.theme
-    icon: 0xF033E // lock
-    title: "Keyring locked"
-    text: page.station.unlockBusy ? "Enter the keyring password in the prompt…"
-      : page.station.unlockError !== "" ? page.station.unlockError
-      : "The station's key is in your keyring. Unlock it to reach the station."
-    actionText: "Unlock"
-    actionEnabled: !page.station.unlockBusy
-    onActionClicked: page.station.unlock()
-  }
-
-  // The cloud's daily request limit is near.
-  Banner {
-    visible: page.cloudUsage !== null && page.cloudUsage.near
-    width: parent.width
-    theme: page.theme
-    level: "warning"
-    title: "Cloud quota running low"
-    text: Model.cloudWarning(page.cloudUsage)
+    station: page.station
   }
 
   // CHARGE and TIME LEFT.

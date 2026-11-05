@@ -6,6 +6,9 @@ Row {
   id: figure
   required property Theme theme
   property var parts: []
+  // Sizes of the numbers and of the units after them.
+  property int numberSize: theme.bigFigureSize
+  property int unitSize: Style.font.iconLarge
 
   spacing: Style.space(2)
 
@@ -15,7 +18,7 @@ Row {
     text: "—"
     color: figure.theme.foreground
     font.family: figure.theme.fontFamily
-    font.pixelSize: figure.theme.bigFigureSize
+    font.pixelSize: figure.numberSize
     font.bold: true
   }
 
@@ -33,7 +36,7 @@ Row {
         text: String(modelData.value)
         color: figure.theme.foreground
         font.family: figure.theme.fontFamily
-        font.pixelSize: figure.theme.bigFigureSize
+        font.pixelSize: figure.numberSize
         font.bold: true
       }
 
@@ -43,7 +46,7 @@ Row {
         text: modelData.unit
         color: figure.theme.foreground
         font.family: figure.theme.fontFamily
-        font.pixelSize: Style.font.iconLarge
+        font.pixelSize: figure.unitSize
       }
     }
   }
