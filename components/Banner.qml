@@ -3,23 +3,33 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Boxed notice in the accent colour: an icon, a bold title and a line of
-// detail, for something worth acting on that is not an error. With
-// actionText it gets a button on the right.
+// The panel's one way to tell the user something: a boxed notice with an
+// icon, a bold title and lines of detail. With actionText it gets a button
+// on the right. Every message goes through it, so they all look alike.
+//
+// level sets the colour and the icon:
+//   "error"   red, alert-octagon: something failed or the station is wrong
+//   "warning" orange, alert: fine for now, but worth acting on soon
+//   "notice"  the accent, information: a state that needs a step from you
+// A bridge error goes in as `notice: Model.errorNotice(text)`.
 Rectangle {
   id: banner
   required property Theme theme
-  property string title: ""
-  property string text: ""
-  property int icon: 0xF0026 // alert
+  property string level: "notice"
+  property string title: notice ? notice.title : ""
+  property string text: notice ? notice.text : ""
+  // { title, text }, as Model.errorNotice and Model.faultNotice give.
+  property var notice: null
+  property int icon: level === "error" ? 0xF0029 // alert-octagon
+    : level === "warning" ? 0xF0026 // alert
+    : 0xF02FC // information
   property string actionText: ""
   property bool actionEnabled: true
   signal actionClicked()
-  // The frame's colour: the theme's accent, or its error colour for
-  // something wrong with the station.
-  property color tone: Commons.Color.accent
 
-  readonly property color accent: tone
+  readonly property color accent: level === "error" ? theme.error
+    : level === "warning" ? theme.warning
+    : Commons.Color.accent
 
   implicitHeight: bannerText.implicitHeight + Style.space(24)
   color: Qt.rgba(accent.r, accent.g, accent.b, 0.1)

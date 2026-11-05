@@ -189,10 +189,18 @@ Column {
     visible: page.faultNotice !== null
     width: parent.width
     theme: page.theme
-    tone: page.theme.error
-    icon: 0xF0029 // alert-octagon: an error, not the warning triangle
-    title: page.faultNotice ? page.faultNotice.title : ""
-    text: page.faultNotice ? page.faultNotice.text : ""
+    level: "error"
+    notice: page.faultNotice
+  }
+
+  // The last poll, switch or setting failed. A locked keyring has its own
+  // banner below.
+  Banner {
+    visible: page.station.errorText !== "" && page.station.storeIssue !== "locked"
+    width: parent.width
+    theme: page.theme
+    level: "error"
+    notice: Model.errorNotice(page.station.errorText)
   }
 
   // The keyring holding the station's key is locked.
@@ -215,6 +223,7 @@ Column {
     visible: page.cloudUsage !== null && page.cloudUsage.near
     width: parent.width
     theme: page.theme
+    level: "warning"
     title: "Cloud quota running low"
     text: Model.cloudWarning(page.cloudUsage)
   }
@@ -435,17 +444,5 @@ Column {
     width: parent.width
     theme: page.theme
     station: page.station
-  }
-
-  Text {
-    // A locked keyring has its banner up top instead.
-    visible: page.station.errorText !== "" && page.station.storeIssue !== "locked"
-    width: parent.width
-    textFormat: Text.PlainText
-    text: page.station.errorText
-    color: page.fg
-    wrapMode: Text.Wrap
-    font.family: page.theme.fontFamily
-    font.pixelSize: Style.font.bodySmall
   }
 }

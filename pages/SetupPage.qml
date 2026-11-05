@@ -466,14 +466,11 @@ Column {
     }
   }
 
-  Text {
+  Banner {
     visible: !page.busy && page.errorText !== ""
     width: parent.width
-    textFormat: Text.PlainText
-    text: page.errorText
-    color: page.theme.warning
-    wrapMode: Text.Wrap
-    font.family: page.theme.fontFamily
-    font.pixelSize: Style.font.bodySmall
+    theme: page.theme
+    level: "error"
+    notice: Model.errorNotice(page.errorText)
   }
 }

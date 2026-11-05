@@ -9,6 +9,49 @@ function parseResult(raw) {
   }
 }
 
+// A bridge error as a notice: { title, text }. The bridge words its errors
+// as one lowercase line, "what; what to do" or "what: why"; the notice puts
+// the first part in the title and the rest below it.
+var NOTICE_TRANSPORTS = { wifi: "Wi-Fi", bluetooth: "Bluetooth", cloud: "Cloud" }
+
+function capitalize(text) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""
+}
+
+function errorNotice(message) {
+  var error = String(message || "Bridge failed")
+  // "station unreachable (wifi: why; cloud: why)": a line per connection.
+  var unreachable = /^station unreachable(?: \((.*)\))?$/.exec(error)
+  if (unreachable) {
+    var reasons = unreachable[1] ? unreachable[1].split("; ") : []
+    return {
+      title: "Station unreachable",
+      text: reasons.map(function(reason) {
+        var parts = /^(\w+): (.*)$/.exec(reason)
+        if (!parts || !NOTICE_TRANSPORTS[parts[1]]) return capitalize(reason)
+        // "cloud: cloud unreachable" says the cloud twice.
+        var why = parts[2].indexOf(parts[1] + " ") === 0 ? parts[2].slice(parts[1].length + 1) : parts[2]
+        return NOTICE_TRANSPORTS[parts[1]] + ": " + why
+      }).join("\n")
+    }
+  }
+  if (error === "station unreachable, command not sent")
+    return { title: "Station unreachable", text: "The command was not sent." }
+  var unconfirmed = /^(.*): sent but not confirmed$/.exec(error)
+  if (unconfirmed)
+    return { title: "Not confirmed", text: "Sent " + unconfirmed[1] + ", but the station did not confirm it." }
+  // The first "; " or ": " outside brackets splits title from detail.
+  var depth = 0
+  for (var i = 0; i < error.length - 1; i++) {
+    var c = error.charAt(i)
+    if (c === "(") depth += 1
+    else if (c === ")") depth = Math.max(0, depth - 1)
+    else if (depth === 0 && (c === ";" || c === ":") && error.charAt(i + 1) === " ")
+      return { title: capitalize(error.slice(0, i)), text: capitalize(error.slice(i + 2)) }
+  }
+  return { title: capitalize(error), text: "" }
+}
+
 function hasTelemetry(result) {
   return typeof result.soc === "number"
 }

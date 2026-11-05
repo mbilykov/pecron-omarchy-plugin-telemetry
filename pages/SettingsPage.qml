@@ -244,14 +244,21 @@ Column {
         }
       }
 
+      Banner {
+        visible: page.station.transportError !== "" && !page.station.transportBusy
+        width: parent.width
+        theme: page.theme
+        level: "error"
+        notice: Model.errorNotice(page.station.transportError)
+      }
+
       Text {
         width: parent.width
         textFormat: Text.PlainText
         text: page.station.transportBusy ? "Looking for it over Bluetooth…"
-          : page.station.transportError !== "" ? page.station.transportError
           : Model.transportModeHint(page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true, page.hasCloud)
-        color: page.station.transportError !== "" && !page.station.transportBusy ? page.theme.warning : page.fg
-        opacity: page.station.transportError !== "" && !page.station.transportBusy ? 1 : 0.6
+        color: page.fg
+        opacity: 0.6
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
@@ -315,10 +322,9 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: page.station.cloudBusy ? "Signing in…"
-            : page.station.cloudError !== "" ? page.station.cloudError
             : "Region " + (page.telemetry.region || "").toUpperCase() + ", as when the station was connected"
-          color: page.station.cloudError !== "" && !page.station.cloudBusy ? page.theme.warning : page.fg
-          opacity: page.station.cloudError !== "" && !page.station.cloudBusy ? 1 : 0.6
+          color: page.fg
+          opacity: 0.6
           font.family: page.theme.fontFamily
           font.pixelSize: Style.font.bodySmall
           wrapMode: Text.Wrap
@@ -349,6 +355,15 @@ Column {
           }
         }
       }
+    }
+
+    // Signing in or out failed; outside the form, so a sign-out shows too.
+    Banner {
+      visible: page.station.cloudError !== "" && !page.station.cloudBusy
+      width: parent.width
+      theme: page.theme
+      level: "error"
+      notice: Model.errorNotice(page.station.cloudError)
     }
 
     CheckRow {
