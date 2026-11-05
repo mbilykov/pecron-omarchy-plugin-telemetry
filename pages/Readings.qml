@@ -377,6 +377,14 @@ Column {
       }
     }
 
+    // Counted by the bridge in amp-hours over long runs of charge or
+    // discharge; see track_capacity in pecron-bridge.
+    InfoPair {
+      theme: page.theme
+      label: "Real capacity"
+      value: Model.measuredCapacity(page.telemetry.measured_capacity)
+    }
+
     Repeater {
       model: page.telemetry.packs || []
 

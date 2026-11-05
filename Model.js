@@ -323,6 +323,18 @@ function storedWh(t) {
   return Math.round(t.capacity_wh * t.soc / 100)
 }
 
+// The pack's capacity as measured in amp-hours, from the bridge's
+// measured_capacity: "≈ 2917 Wh · 95 %" once a run is done, else how far
+// the current run has got.
+function measuredCapacity(m) {
+  if (!m) return "—"
+  if (isNumber(m.ah)) {
+    var amount = isNumber(m.wh) ? "≈ " + m.wh + " Wh" : "≈ " + m.ah + " Ah"
+    return isNumber(m.percent) ? amount + " · " + m.percent + " %" : amount
+  }
+  return "measuring · " + (m.span || 0) + " of " + m.min_span + " %"
+}
+
 function usedWh(t) {
   var stored = storedWh(t)
   return stored === null ? null : t.capacity_wh - stored
