@@ -66,7 +66,7 @@ out, so the station drops its ENUM writes; the bridge encodes writes itself.
 
 | Value | Field | Type | Sample | Description |
 |-------|-------|------|--------|-------------|
-| ECO | `eco_onoff_us` (84) | BOOL | false | Turns outputs off when nothing is drawing power. |
+| ECO | `eco_onoff_us` (84) | BOOL | false | Per the manual: AC charging at 50 % power, the screen off after 1 min without a press, and the station off after 3 h without a load. Pecron's product page adds that it is the quiet mode, under 30 dB. Its 900 W is half the US model's 1800 W input (100-120 V, 15 A); a 220-240 V model, with 2200 W, charges at about 1100 W in ECO. |
 | Buzzer | `beep_voice_us` (87) | BOOL | true | Beeps. |
 | Anti-misoperation | `false_touch_us` (86) | BOOL | true | Guards against accidental button presses. |
 | Auto dim | `auto_light_flag_as` (43) | BOOL | true | Dims the screen when idle. |

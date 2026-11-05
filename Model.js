@@ -135,7 +135,7 @@ function faultAdvice(name) {
 // them: on/off ones, and ones picked from options, by index. The names are
 // from the F3000's TSL; see docs/telemetry-fields.md.
 var STATION_SETTINGS = [
-  { code: "eco_onoff_us", label: "ECO", hint: "turns outputs off when nothing draws power" },
+  { code: "eco_onoff_us", label: "ECO", hint: "quiet half-power charging, screen off in 1 min, off after 3 h idle" },
   { code: "beep_voice_us", label: "Buzzer", hint: "beeps on button presses and alarms" },
   { code: "false_touch_us", label: "Anti-misoperation", hint: "guards the buttons against stray presses" },
   { code: "auto_light_flag_as", label: "Dim screen when idle", hint: "the station's own display" },
