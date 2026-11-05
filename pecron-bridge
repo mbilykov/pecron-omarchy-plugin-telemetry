@@ -158,7 +158,9 @@ BLE_CONNECT_TIMEOUT = 8.0
 # The station sends a reply as several indications; it is complete once
 # none has come for this long.
 BLE_QUIET = 1.5
-BLE_STATUS_QUIET = 2.5
+# Once the awaited packet is in, a reply is over after this much silence:
+# some models split a reading into several packets, sent back to back.
+BLE_TAIL = 0.5
 BLE_REPLY_LIMIT = 12.0
 # How long to listen for the station's advertisement when its address is
 # not cached by BlueZ yet.
@@ -186,6 +188,10 @@ READ_ATTEMPTS = 3
 WRITE_ATTEMPTS = 8
 # With Bluetooth behind it, Wi-Fi gets fewer tries before handing over.
 WIFI_ATTEMPTS_BEFORE_BLE = 2
+# A Bluetooth session that connected but brought an incomplete reading gets
+# one more try this soon, within the same read: the station is nearby, and
+# one just switched on often needs a second session.
+BLE_RETRY_DELAY = 1.0
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
 # Station settings the panel may change, with the values each takes: BOOL
@@ -813,10 +819,15 @@ class BleTransport:
             raise OSError(f"{len(value)} bytes do not fit the ATT MTU of {self.mtu}")
         self._request(struct.pack("<BH", 0x12, handle) + value, 0x13)
 
-    def _collect(self, quiet=BLE_QUIET):
+    def _collect(self, quiet=BLE_QUIET, until=()):
+        """The packets of one reply. until names the reply's packet commands:
+        the wait lasts until one is in, up to BLE_REPLY_LIMIT, as a station
+        just switched on answers slowly; then a short silence ends it."""
         end = time.time() + BLE_REPLY_LIMIT
         while time.time() < end:
-            got = self._recv(min(quiet, end - time.time()))
+            arrived = until and any(p.get("cmd") in until for p in self._packets(b"".join(self.indications)))
+            wait = BLE_TAIL if arrived else end - time.time() if until else quiet
+            got = self._recv(min(wait, end - time.time()))
             if got is None:
                 break
             self._unsolicited(got)
@@ -839,10 +850,10 @@ class BleTransport:
                 i += 1
         return found
 
-    def _send(self, cmd, payload=b"", quiet=BLE_QUIET):
+    def _send(self, cmd, payload=b"", quiet=BLE_QUIET, until=()):
         self.packet_id = self.packet_id % 65535 + 1
         self._write(BLE_WRITE_HANDLE, self.protocol._ttlv_build_packet(cmd, payload, self.packet_id))
-        return self._collect(quiet)
+        return self._collect(quiet, until)
 
     def _cipher(self):
         return AES_CBC(self.auth_key, self.iv)
@@ -869,7 +880,7 @@ class BleTransport:
             self._write(BLE_CCCD_HANDLE, b"\x02\x00")
 
             iv = None
-            for packet in self._send(0x7032):
+            for packet in self._send(0x7032, until=(0x7033,)):
                 for fid, _, value in self.protocol._ttlv_parse_fields(packet.get("payload", b"")):
                     if fid == 1 and isinstance(value, bytes):
                         iv = value.decode("utf-8", "replace")
@@ -877,7 +888,7 @@ class BleTransport:
                 raise OSError("no IV from the station")
             digest = hashlib.sha256(f"{self.auth_key.hex()};{iv}".encode()).hexdigest()
             login = self.protocol._ttlv_build_bytes_field(2, digest.encode())
-            if not any(p.get("cmd") == 0x7035 for p in self._send(0x7034, login)):
+            if not any(p.get("cmd") == 0x7035 for p in self._send(0x7034, login, until=(0x7035,))):
                 raise OSError("the station refused the key")
             self.iv = iv.encode()[:16].ljust(16, b"\0")
             self.last_error = ""
@@ -892,8 +903,9 @@ class BleTransport:
     def read_status(self):
         fields = []
         try:
-            replies = self._send(0x0011, quiet=BLE_STATUS_QUIET)
-        except OSError:
+            replies = self._send(0x0011, until=(0x0014,))
+        except OSError as error:
+            self.last_error = f"no reading: {getattr(error, 'strerror', None) or error}"
             return {}
         for packet in replies:
             payload = packet.get("payload", b"")
@@ -914,7 +926,7 @@ class BleTransport:
         """Write several (code, id, value, type) in one packet."""
         payload = b"".join(control_payload(i, v, t) for _, i, v, t in items)
         try:
-            replies = self._send(0x0013, self._cipher().encrypt(payload))
+            replies = self._send(0x0013, self._cipher().encrypt(payload), until=(0x7036, 0x0014))
         except OSError:
             return False
         return any(p.get("cmd") in (0x7036, 0x0014) for p in replies)
@@ -1385,9 +1397,12 @@ class Station:
         for name, transport in self.transports:
             if cloud is not None and (name == "cloud") != cloud:
                 continue
-            for attempt in range(self.attempts_for(name, attempts)):
+            tries = self.attempts_for(name, attempts)
+            attempt = 0
+            while attempt < tries:
                 if attempt:
-                    time.sleep(RETRY_DELAY)
+                    time.sleep(BLE_RETRY_DELAY if name == "bluetooth" else RETRY_DELAY)
+                attempt += 1
                 if not transport.connect():
                     continue
                 try:
@@ -1397,6 +1412,14 @@ class Station:
                 reading = self.reading(kv, name, getattr(transport, "read_at", None))
                 if reading is not None:
                     return reading
+                # Connected, yet nothing usable: say so, or the error
+                # leaves this link out as if it had not been tried.
+                if not getattr(transport, "last_error", ""):
+                    transport.last_error = "connected, but the reading was incomplete"
+                # A poll gives such a Bluetooth session a second try; a
+                # single read, as when confirming a switch, does not.
+                if name == "bluetooth" and attempts > 1 and attempt == tries == 1:
+                    tries = 2
         return None
 
     def reading(self, kv, name, read_at=None):
