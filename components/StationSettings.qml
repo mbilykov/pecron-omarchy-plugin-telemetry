@@ -11,7 +11,8 @@ Box {
   property bool expanded: false
 
   readonly property color fg: theme.foreground
-  readonly property bool usable: station.online && station.pendingOutput === ""
+  // Clicks queue up even while a change is out to the station.
+  readonly property bool usable: station.online
   readonly property bool known: station.telemetry.settings !== undefined
   readonly property real innerWidth: width - Style.space(24)
 
@@ -83,7 +84,7 @@ Box {
       required property var modelData
       required property int index
       readonly property var value: block.station.settingValue(modelData.code)
-      readonly property bool pending: block.station.pendingOutput === "setting:" + modelData.code
+      readonly property bool pending: block.station.isSettingPending(modelData.code)
 
       width: block.innerWidth
       implicitHeight: modelData.options ? optionColumn.implicitHeight : switchRow.implicitHeight

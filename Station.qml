@@ -38,11 +38,17 @@ Item {
   property int settingsVersion: 0
   property int pollVersion: 0
   property bool pollAgain: false
-  // "ac" or "dc" while a switch runs, or "setting:<code>" for a station
-  // setting, with its value in pendingValue. Polls wait for either.
+  // "ac" or "dc" while a switch runs. Polls wait for it.
   property string pendingOutput: ""
-  property var pendingValue: null
-  readonly property bool settingPending: pendingOutput.indexOf("setting:") === 0
+  // Station settings changed in the panel, code → value: queued ones wait
+  // for clicks to settle, sending ones are out to the station in one write.
+  // Both show over the reading until it confirms them; polls go on.
+  property var queuedSettings: ({})
+  property var sendingSettings: ({})
+  readonly property bool settingPending: Object.keys(queuedSettings).length > 0
+    || Object.keys(sendingSettings).length > 0
+  // How long after the last click the queued settings go out together.
+  readonly property int settingsBatchDelay: 1500
   property bool pendingState: false
   property string confirmOutput: ""
   // How long the second click is awaited, and the whole seconds left of it.
@@ -290,24 +296,62 @@ Item {
     actionProc.running = true
   }
 
-  // A station setting, as shown: the value being written, else the reading's.
+  // A station setting, as shown: queued, else being sent, else the reading's.
   function settingValue(code) {
-    if (station.pendingOutput === "setting:" + code) return station.pendingValue
+    if (code in station.queuedSettings) return station.queuedSettings[code]
+    if (code in station.sendingSettings) return station.sendingSettings[code]
     var settings = station.telemetry.settings
     return settings ? settings[code] : undefined
   }
 
-  // Changes a station setting; see `pecron-bridge setting`. value is a bool
-  // for an on/off setting, else the option's index.
+  function isSettingPending(code) {
+    return code in station.queuedSettings || code in station.sendingSettings
+  }
+
+  // Queues a station setting; value is a bool for an on/off setting, else
+  // the option's index. Clicks on one setting keep only the last value, and
+  // one that ends where the station already is leaves the queue.
   function setSetting(code, value) {
-    if (!station.online || station.pendingOutput !== "") return
-    cancelConfirm()
+    if (!station.online) return
     station.errorText = ""
-    station.pendingOutput = "setting:" + code
-    station.pendingValue = value
-    actionProc.command = station.bridgeCommand(["setting", code,
-      typeof value === "boolean" ? (value ? "on" : "off") : String(value)])
-    actionProc.running = true
+    var queued = Object.assign({}, station.queuedSettings)
+    var settings = station.telemetry.settings || {}
+    var current = code in station.sendingSettings ? station.sendingSettings[code] : settings[code]
+    if (value === current) delete queued[code]
+    else queued[code] = value
+    station.queuedSettings = queued
+    if (Object.keys(queued).length > 0) settingsTimer.restart()
+    else settingsTimer.stop()
+  }
+
+  // Sends the queue in one `pecron-bridge settings` run; clicks meanwhile
+  // queue up for the next.
+  function flushSettings() {
+    var codes = Object.keys(station.queuedSettings)
+    if (codes.length === 0 || settingsProc.running) return
+    // An AC/DC switch holds the station; go right after it.
+    if (station.pendingOutput !== "") {
+      settingsTimer.restart()
+      return
+    }
+    var args = ["settings"]
+    for (var i = 0; i < codes.length; i++) {
+      var value = station.queuedSettings[codes[i]]
+      args.push(codes[i] + "=" + (typeof value === "boolean" ? (value ? "on" : "off") : String(value)))
+    }
+    station.sendingSettings = station.queuedSettings
+    station.queuedSettings = ({})
+    // A poll already running read the settings before this write.
+    station.settingsVersion += 1
+    settingsProc.command = station.bridgeCommand(args)
+    settingsProc.running = true
+  }
+
+  function handleSettings(raw) {
+    var result = applyResult(raw)
+    station.errorText = result.ok ? "" : (result.error || "Bridge failed")
+    station.sendingSettings = ({})
+    if (Object.keys(station.queuedSettings).length > 0) settingsTimer.restart()
   }
 
   function cancelConfirm() {
@@ -368,6 +412,17 @@ Item {
   Process {
     id: ipModeProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleIpMode(text) }
+  }
+
+  Process {
+    id: settingsProc
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleSettings(text) }
+  }
+
+  Timer {
+    id: settingsTimer
+    interval: station.settingsBatchDelay
+    onTriggered: station.flushSettings()
   }
 
   Process {
