@@ -581,7 +581,30 @@ def snapshot(kv, extract_soc, extract_power, model=None):
         "dc_on": bool(kv.get("dc_switch_hm")),
         "ups_on": bool(kv.get("ups_status_hm")),
         "packs": attached_packs(kv),
+        "energy": energy_counters(kv),
     }
+
+
+# The station's energy counters, kWh: (session, all time) for each flow.
+ENERGY_COUNTERS = {
+    "ac_in": ("ac_charge_energy", "total_ac_charge_energy"),
+    "pv_in": ("solar_panel_power_generation", "total_energy"),
+    "ac_out": ("ac_output_energy", "total_ac_output_energy"),
+    "dc_out": ("dc_output_energy", "total_dc_output_energy"),
+}
+
+
+def energy_counters(kv):
+    """The station's session and all-time counters in whole Wh, as
+    {"session": {flow: Wh}, "total": {...}}; a counter not sent is left out.
+    The station counts in steps of 10 Wh and sends them as floats."""
+    counters = {"session": {}, "total": {}}
+    for flow, codes in ENERGY_COUNTERS.items():
+        for period, code in zip(("session", "total"), codes):
+            value = number(kv.get(code))
+            if value is not None:
+                counters[period][flow] = round(value * 1000)
+    return counters
 
 
 def missing_module(error):

@@ -41,11 +41,11 @@ Not planned yet; in no particular order.
     and a dashed forecast to empty or full, with when AC input was lost or
     came back. Needs the plugin's own history, a sample per poll, because
     the station keeps none.
-  - **Statistics**, from the counters the station sends (kWh): AC charged,
-    AC and DC delivered and PV generated, for the station's session and all
-    time, plus the same since this widget was connected, from a baseline
-    saved at setup, and per day or week from the history. Derived figures:
-    net energy, rough lifetime losses, how often it ran on battery.
+  - **Statistics**: the STATS block shows the station's counters for its
+    session and all time, with totals and full charges. Still to add: the
+    same since this widget was connected, from a baseline saved at setup,
+    and per day or week from the history; net energy, rough lifetime
+    losses, how often it ran on battery.
 - **Other layouts:** B Energy flow, C Rings, E Terminal.
 - **Tooling:** tests for `Model.js` and the bridge (none exist yet),
   `qmllint`, `ruff`.

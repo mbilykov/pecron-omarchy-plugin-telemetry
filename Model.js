@@ -454,6 +454,46 @@ function energy(wh, unitName) {
   return unitName === "kW" ? (wh / 1000).toFixed(2) + "kWh" : wh + "Wh"
 }
 
+// An energy counter from the station: Wh below 1 kWh, else kWh to the
+// station's own 10 Wh step.
+function energyAmount(wh) {
+  if (!isNumber(wh)) return "—"
+  return wh < 1000 ? wh + " Wh" : (wh / 1000).toFixed(2) + " kWh"
+}
+
+// Rows of the stats block, as the bridge's energy counters name them.
+var ENERGY_FLOWS = [
+  { id: "ac_in", label: "AC in" },
+  { id: "pv_in", label: "PV in" },
+  { id: "ac_out", label: "AC out" },
+  { id: "dc_out", label: "DC out" }
+]
+
+// Charged and delivered in one period of the counters, Wh, or null.
+function energyIn(counters) {
+  if (!counters || !isNumber(counters.ac_in) && !isNumber(counters.pv_in)) return null
+  return (counters.ac_in || 0) + (counters.pv_in || 0)
+}
+
+function energyOut(counters) {
+  if (!counters || !isNumber(counters.ac_out) && !isNumber(counters.dc_out)) return null
+  return (counters.ac_out || 0) + (counters.dc_out || 0)
+}
+
+// Full charges' worth of energy taken in: rough, as charging losses count.
+function chargeCycles(counters, capacityWh) {
+  var charged = energyIn(counters)
+  if (charged === null || !isNumber(capacityWh) || capacityWh <= 0) return "—"
+  return "≈ " + (charged / capacityWh).toFixed(1)
+}
+
+// The folded stats line: all-time totals.
+function statsSummary(energy) {
+  var total = energy ? energy.total : null
+  if (energyIn(total) === null && energyOut(total) === null) return "Shown once the station has been read"
+  return "In " + energyAmount(energyIn(total)) + " · out " + energyAmount(energyOut(total)) + ", all time"
+}
+
 // Minutes the stored energy lasts at the present output, ignoring any input.
 function runtimeAtLoad(t) {
   var stored = storedWh(t)

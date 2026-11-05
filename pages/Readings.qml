@@ -15,13 +15,13 @@ Column {
   // Mains standard from the settings.
   property string grid: Model.DEFAULT_GRID
   signal settingsRequested()
+  // A folding block opened: the panel scrolls it into view.
+  signal revealRequested(Item item)
 
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
   readonly property var cloudUsage: Model.cloudUsage(telemetry)
-  // For the panel to scroll the opened settings into view.
-  readonly property bool settingsExpanded: stationSettings.expanded
   readonly property var faultNotice: Model.faultNotice(telemetry)
 
   spacing: Style.space(14)
@@ -439,10 +439,19 @@ Column {
     }
   }
 
+  StationStats {
+    id: stationStats
+    width: parent.width
+    theme: page.theme
+    station: page.station
+    onExpandedChanged: if (expanded) page.revealRequested(stationStats)
+  }
+
   StationSettings {
     id: stationSettings
     width: parent.width
     theme: page.theme
     station: page.station
+    onExpandedChanged: if (expanded) page.revealRequested(stationSettings)
   }
 }

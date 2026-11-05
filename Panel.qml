@@ -207,6 +207,14 @@ Panel {
           grid: widgetPrefs.grid
           cursorIndex: root.cursorIndex
           onSettingsRequested: root.settingsOpen = true
+          // Down just far enough for the opened block's bottom to show.
+          onRevealRequested: function(item) {
+            Qt.callLater(function() {
+              var bottom = item.mapToItem(pageScroll.contentItem, 0, item.height).y
+              var most = Math.max(0, pageScroll.contentHeight - pageScroll.height)
+              pageScroll.contentY = Math.min(most, Math.max(pageScroll.contentY, bottom - pageScroll.height))
+            })
+          }
         }
 
         SettingsPage {
@@ -229,15 +237,7 @@ Panel {
         }
       }
 
-      // Opening the station settings at the bottom brings them into view;
-      // another page starts at its top.
-      Connections {
-        target: readings
-        function onSettingsExpandedChanged() {
-          if (readings.settingsExpanded)
-            Qt.callLater(function() { pageScroll.contentY = Math.max(0, pageScroll.contentHeight - pageScroll.height) })
-        }
-      }
+      // Another page starts at its top.
       Connections {
         target: root
         function onSettingsOpenChanged() { pageScroll.contentY = 0 }

@@ -48,6 +48,12 @@ The bridge's `status` command currently passes on only part of this. See
 | DC output, this session | `dc_output_energy` | 0 | Energy delivered through DC in the current session, kWh. |
 | DC output, lifetime | `total_dc_output_energy` | 0 | Energy delivered through DC, all time, kWh. |
 
+All eight counters come over Wi-Fi, Bluetooth and the cloud alike, in steps of
+0.01 kWh. The bridge passes them on as `energy` in whole Wh, `{"session":
+{"ac_in", "pv_in", "ac_out", "dc_out"}, "total": {...}}`, for the panel's
+STATS block. Right after the station was switched on, every session counter
+read 0, so a session probably starts at power-on.
+
 Declared in the TSL but missing from the read:
 
 - `FAULT_ALARM_ENUM`: a fault code, probably sent only when there is a fault.
@@ -110,7 +116,8 @@ Pecron app and read the value back.
 | Packs connected | slots whose status is not 4 | Already in the bridge (`packs`). |
 | Total charge with extra packs | sum over packs | Needs the extra packs' capacities from a table. |
 | Own runtime estimate | energy stored / battery power | Cross-check for `remain_time`. |
-| Energy balance | session and lifetime counters | Totals, and charged minus delivered. |
+| Energy balance | session and lifetime counters | Totals in and out: in the STATS block. Charged minus delivered: not yet. |
+| Full charges | all-time energy in / capacity | In the STATS block, as ≈ 3.1. Rough: charging losses count as charged. |
 | Lifetime losses | lifetime charged − lifetime delivered − change in stored energy | Rough. |
 | History and forecast | samples saved on every poll | Charts, "AC IN lost 1m ago", forecast to 0 %. Needs our own storage, because the station keeps no history. |
 | Data age, offline | time of the last good poll | Already in the widget. |
