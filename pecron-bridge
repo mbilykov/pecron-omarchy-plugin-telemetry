@@ -3,6 +3,7 @@
 
     pecron-bridge [--config FILE] status
     pecron-bridge [--config FILE] set {ac|dc} {on|off}
+    pecron-bridge [--config FILE] setting CODE {on|off|N}
     pecron-bridge [--config FILE] import-config SOURCE
     pecron-bridge [--config FILE] migrate-secrets
     pecron-bridge [--config FILE] setup < REQUEST
@@ -185,6 +186,20 @@ WRITE_ATTEMPTS = 8
 WIFI_ATTEMPTS_BEFORE_BLE = 2
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+# Station settings the panel may change, with the values each takes: BOOL
+# ones on or off, ENUM ones by index, named in the product's TSL (see
+# docs/telemetry-fields.md). high_frequency_reporting is left out.
+STATION_SETTINGS = {
+    "eco_onoff_us": "BOOL",
+    "beep_voice_us": "BOOL",
+    "false_touch_us": "BOOL",
+    "auto_light_flag_as": "BOOL",
+    "ac_charging_power_ios": range(5),           # 20, 40, 60, 80, 100 %
+    "key_light_us": range(4),                    # off, 10, 50, 100 %
+    "device_standy_times_as": range(5),          # 30 min, 2 h, 6 h, 24 h, 7 days
+    "screen_power_statistics_mode_us": range(5), # PV in, mains in, DC out, AC out, battery out
+}
+
 # The station's fault alarm, an ENUM sent only while a fault is on, and the
 # device status meaning it is protecting itself. Fault names come from the
 # product's TSL, saved at setup as fault_labels: they differ between models,
@@ -684,6 +699,39 @@ def vendored(*names):
         raise missing_module(error) from error
 
 
+def control_payload(control_id, value, ctrl_type):
+    """The plain TTLV body of a write. A BOOL rides in the tag's type bits; a
+    number has type 2, then a meta byte (sign, decimals, byte count less one),
+    then its bytes, as _ttlv_parse_fields reads it. Vendored
+    LocalTransport leaves the meta byte out, so the station drops its ENUM
+    writes; AC and DC, being BOOL, never hit that."""
+    if ctrl_type.upper() == "BOOL":
+        return struct.pack(">H", (control_id << 3) | (1 if value else 0))
+    number = int(value)
+    if not 0 <= number <= 0xFF:
+        raise BridgeError(f"value {number} does not fit one byte")
+    return struct.pack(">HB", (control_id << 3) | 2, 0) + bytes([number])
+
+
+def local_transport_class():
+    """LocalTransport with control_payload for its writes."""
+    local_transport, protocol = vendored("local_transport", "protocol")
+
+    class Local(local_transport.LocalTransport):
+        def _send_control_packet(self, data_point_id, value, ctrl_type):
+            with self._lock:
+                try:
+                    payload = self._encrypt(control_payload(data_point_id, value, ctrl_type))
+                    self._sock.sendall(protocol._ttlv_build_packet(0x0013, payload, self._next_pid()))
+                    protocol._ttlv_parse_packet(self._recv_packet())
+                    return True
+                except Exception:
+                    self._connected = False
+                    return False
+
+    return Local
+
+
 class AttributeRefused(OSError):
     """An ATT Error Response."""
 
@@ -845,9 +893,9 @@ class BleTransport:
     def send_control(self, control_id, on, ctrl_type="BOOL", verify=False):
         """True once the station acknowledged the write; confirmation is the
         caller's reading, as with LocalTransport."""
-        tag = (control_id << 3) | (1 if on else 0)
+        payload = control_payload(control_id, on, ctrl_type)
         try:
-            replies = self._send(0x0013, self._cipher().encrypt(struct.pack(">H", tag)))
+            replies = self._send(0x0013, self._cipher().encrypt(payload))
         except OSError:
             return False
         return any(p.get("cmd") in (0x7036, 0x0014) for p in replies)
@@ -1204,7 +1252,7 @@ class CloudTransport:
         pk, dk = self.device["product_key"], self.device["device_key"]
         try:
             self.request("/v2/binding/enduserapi/batchControlDevice", {
-                "data": json.dumps([{code: bool(on)}]),
+                "data": json.dumps([{code: bool(on) if dtype.upper() == "BOOL" else int(on)}]),
                 "deviceList": [{"productKey": pk, "deviceKey": dk}],
                 "type": 2,
             })
@@ -1254,7 +1302,7 @@ class Station:
         local_transport, constants, monitor_data = vendored(
             "local_transport", "constants", "monitor_data"
         )
-        LocalTransport = local_transport.LocalTransport
+        LocalTransport = local_transport_class()
         BATTERY_CAPACITY_WH = constants.BATTERY_CAPACITY_WH
         extract_power, extract_soc = monitor_data.extract_power, monitor_data.extract_soc
 
@@ -1333,6 +1381,7 @@ class Station:
             # How the reading arrived, for the panel's connection mark.
             reading = {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
             reading.update(self.faults(kv))
+            reading["settings"] = {code: kv[code] for code in STATION_SETTINGS if code in kv}
             if read_at is not None:
                 reading["read_at"] = round(read_at, 3)
             return reading
@@ -1354,7 +1403,7 @@ class Station:
             names.append(labels.get(str(code)) or f"Unknown fault (alarm {code})")
         return {"faults": names, "protection": kv.get("device_status_hm") == PROTECTION_STATUS}
 
-    def write(self, code, on):
+    def write(self, code, value):
         """Send through the first transport that takes it. Another transport
         is tried only when this one never connected: after a send with no
         answer the command may have landed, and the reading in apply() says.
@@ -1375,7 +1424,7 @@ class Station:
                 held = False
                 try:
                     # Repeating a write on the same transport is harmless.
-                    if transport.send_control(control["id"], on, "BOOL", verify=False):
+                    if transport.send_control(control["id"], value, control.get("type") or "BOOL", verify=False):
                         held = name == "bluetooth"
                         return (name, transport) if name in ("bluetooth", "cloud") else None
                 finally:
@@ -1389,8 +1438,36 @@ class Station:
         raise BridgeError("station unreachable, command not sent")
 
     def apply(self, output, on):
-        sent = self.write(CONTROLS[output], on)
-        word = "on" if on else "off"
+        return self.change(CONTROLS[output], on, lambda reading: reading[f"{output}_on"] == on,
+                           output.upper(), "on" if on else "off")
+
+    def setting(self, code, value):
+        """Change one of STATION_SETTINGS and confirm it in a reading."""
+        allowed = STATION_SETTINGS.get(code)
+        if allowed is None:
+            raise BridgeError(f"{code} is not a setting the panel changes")
+        if allowed == "BOOL":
+            if value not in ("on", "off"):
+                raise BridgeError(f"{code} takes on or off")
+            value = value == "on"
+            word = "on" if value else "off"
+        else:
+            try:
+                value = int(value)
+            except ValueError as error:
+                raise BridgeError(f"{code} takes a number") from error
+            if value not in allowed:
+                raise BridgeError(f"{code} takes {allowed.start} to {allowed.stop - 1}")
+            word = f"to {value}"
+        label = (self.controls.get(code) or {}).get("desc") or code
+        return self.change(code, value, lambda reading: reading.get("settings", {}).get(code) == value,
+                           label, word)
+
+    def change(self, code, value, matches, label, word):
+        """Write value to code, then read until matches(reading) holds:
+        on the Bluetooth session or through the cloud the write went over,
+        else with fresh sessions."""
+        sent = self.write(code, value)
         reading = None
         if sent is not None and sent[0] == "cloud":
             cloud = sent[1]
@@ -1398,9 +1475,9 @@ class Station:
             for _ in range(CLOUD_CONFIRM_ATTEMPTS):
                 time.sleep(CLOUD_CONFIRM_DELAY)
                 reading = self.reading(cloud.read_status(), "cloud", cloud.read_at) or reading
-                if reading is not None and reading[f"{output}_on"] == on:
+                if reading is not None and matches(reading):
                     return {"ok": True, "name": self.name, **reading}
-            return self.unconfirmed(output, word, reading)
+            return self.unconfirmed(label, word, reading)
         if sent is not None:
             held = sent[1]
             # Confirm on the session the command went over.
@@ -1408,23 +1485,23 @@ class Station:
                 for _ in range(CONFIRM_ATTEMPTS):
                     time.sleep(BLE_CONFIRM_DELAY)
                     reading = self.reading(held.read_status(), "bluetooth") or reading
-                    if reading is not None and reading[f"{output}_on"] == on:
+                    if reading is not None and matches(reading):
                         return {"ok": True, "name": self.name, **reading}
             finally:
                 held.disconnect()
-            return self.unconfirmed(output, word, reading)
+            return self.unconfirmed(label, word, reading)
         for _ in range(CONFIRM_ATTEMPTS):
             time.sleep(RETRY_DELAY)
             reading = self.read(attempts=1) or reading
-            if reading is not None and reading[f"{output}_on"] == on:
+            if reading is not None and matches(reading):
                 return {"ok": True, "name": self.name, **reading}
-        return self.unconfirmed(output, word, reading)
+        return self.unconfirmed(label, word, reading)
 
-    def unconfirmed(self, output, word, reading):
+    def unconfirmed(self, label, word, reading):
         if reading is None:
             # The write may well have landed; the station just stopped talking.
-            return {"ok": False, "error": f"{output.upper()} {word} sent but not confirmed"}
-        error = f"{output.upper()} did not switch {word}"
+            return {"ok": False, "error": f"{label} {word} sent but not confirmed"}
+        error = f"{label} did not switch {word}"
         return {"ok": False, "error": error, "name": self.name, **reading}
 
 
@@ -2059,6 +2136,8 @@ def run(args):
     with session_lock():
         if args.command == "set":
             return station.apply(args.output, args.state == "on")
+        if args.command == "setting":
+            return station.setting(args.code, args.value)
         return status(config, station)
 
 
@@ -2070,6 +2149,9 @@ def main():
     setter = commands.add_parser("set")
     setter.add_argument("output", choices=sorted(CONTROLS))
     setter.add_argument("state", choices=("on", "off"))
+    setting = commands.add_parser("setting")
+    setting.add_argument("code", choices=sorted(STATION_SETTINGS))
+    setting.add_argument("value")
     importer = commands.add_parser("import-config")
     importer.add_argument("source")
     commands.add_parser("migrate-secrets")
