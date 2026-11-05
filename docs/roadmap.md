@@ -31,16 +31,12 @@ not even temporarily.
 
 Not planned yet; in no particular order.
 
-- **Station settings in the panel.** ECO, buzzer, anti-misoperation, auto
-  dim, AC charging speed (20-100 %), key brightness, device timeout and what
-  the screen shows. Their values are known from the full TSL and matched the
-  station; see [telemetry fields](telemetry-fields.md). AC/DC and a few main
-  ones always visible, the rest in a block that expands.
 - **Panel blocks.** The readings page becomes a stack of blocks, each one:
   - shown or hidden from the settings page;
   - collapsible to a single line with its key figure, such as "88 % · empty
     ≈ 14:36" for the chart, the state kept across restarts.
-  Candidates, besides the existing battery, input/output and outputs:
+  Candidates, besides the existing battery, input/output, outputs and
+  station settings, which already folds:
   - **Chart**, as in design D (Trend and forecast): charge over the last hour
     and a dashed forecast to empty or full, with when AC input was lost or
     came back. Needs the plugin's own history, a sample per poll, because
