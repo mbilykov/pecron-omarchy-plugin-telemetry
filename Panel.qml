@@ -20,9 +20,10 @@ Panel {
 
   // The bar's icons and values turn the theme's yellow at low charge and
   // red, the bar's own urgent colour, near empty; see Model.chargeLevel.
-  readonly property string chargeLevel: widgetPrefs.chargeColors
-    ? Model.chargeLevel(stationState.telemetry, stationState.online) : ""
-  readonly property color chargeColor: chargeLevel === "critical" ? root.bar.urgent : widgetTheme.caution
+  readonly property string chargeLevel: Model.chargeLevel(stationState.telemetry, stationState.online,
+    widgetPrefs.lowChargeColor ? widgetPrefs.lowCharge : 0,
+    widgetPrefs.criticalChargeColor ? widgetPrefs.criticalCharge : 0)
+  readonly property color chargeColor: chargeLevel === "critical" ? widgetTheme.urgent : widgetTheme.caution
 
   readonly property bool showText: (stationState.online || !stationState.configured) && !(root.bar && root.bar.vertical)
 

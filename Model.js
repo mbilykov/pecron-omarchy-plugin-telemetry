@@ -506,17 +506,33 @@ function shownLanguage(setting, systemLanguage, available) {
 var DEFAULT_LAYOUT = "a2"
 var DEFAULT_BAR_ITEMS = ["soc", "time"]
 
-// Charge, in percent, at or below which the bar's icons and values turn yellow, then
-// red, when the chargeColors setting is on.
-var LOW_CHARGE = 20
-var CRITICAL_CHARGE = 10
+// Charge, in percent, at or below which the bar's icons and values turn the
+// theme's yellow, then red. Each colour has its own switch and level in the
+// settings, set in steps of CHARGE_STEP.
+var DEFAULT_LOW_CHARGE = 20
+var DEFAULT_CRITICAL_CHARGE = 10
+var CHARGE_STEP = 5
 
-// "critical", "low" or "" for the charge of a reading. An offline station's
-// charge is stale, so it gives "".
-function chargeLevel(t, online) {
+// A charge level setting: a whole percent from one step to one step short
+// of full, else fallback.
+function chargeSetting(value, fallback) {
+  var n = Math.round(Number(value))
+  return isFinite(n) && n >= CHARGE_STEP && n <= 100 - CHARGE_STEP ? n : fallback
+}
+
+// level moved a step up (+1) or down (-1), onto the steps and within range.
+function steppedCharge(level, direction) {
+  var next = (Math.round(level / CHARGE_STEP) + direction) * CHARGE_STEP
+  return Math.max(CHARGE_STEP, Math.min(100 - CHARGE_STEP, next))
+}
+
+// "critical", "low" or "" for the charge of a reading, given the levels of
+// the two colours, 0 for one switched off. Red wins where both apply. An
+// offline station's charge is stale, so it gives "".
+function chargeLevel(t, online, low, critical) {
   if (!online || !t || !isNumber(t.soc)) return ""
-  if (t.soc <= CRITICAL_CHARGE) return "critical"
-  if (t.soc <= LOW_CHARGE) return "low"
+  if (critical > 0 && t.soc <= critical) return "critical"
+  if (low > 0 && t.soc <= low) return "low"
   return ""
 }
 

@@ -18,8 +18,12 @@ QtObject {
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
   // Ids in the order they were added; see Model.barOrder.
   readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
-  // Whether the bar's icons and values turn yellow, then red, as the charge runs low.
-  readonly property bool chargeColors: host.setting("chargeColors", true) !== false
+  // The bar's icons and values turn the theme's yellow at lowCharge percent
+  // and red at criticalCharge, each while its switch is on.
+  readonly property bool lowChargeColor: host.setting("lowChargeColor", true) !== false
+  readonly property int lowCharge: Model.chargeSetting(host.setting("lowCharge", Model.DEFAULT_LOW_CHARGE), Model.DEFAULT_LOW_CHARGE)
+  readonly property bool criticalChargeColor: host.setting("criticalChargeColor", true) !== false
+  readonly property int criticalCharge: Model.chargeSetting(host.setting("criticalCharge", Model.DEFAULT_CRITICAL_CHARGE), Model.DEFAULT_CRITICAL_CHARGE)
   // Ids of the readings page's blocks to leave out; see Model.PANEL_BLOCKS.
   readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
 

@@ -26,7 +26,10 @@
         "soc",
         "time"
       ],
-      "chargeColors": true,
+      "lowChargeColor": true,
+      "lowCharge": 20,
+      "criticalChargeColor": true,
+      "criticalCharge": 10,
       "gridVoltage": "230",
       "hiddenBlocks": []
     },
@@ -155,11 +158,36 @@
         ]
       },
       {
-        "key": "chargeColors",
+        "key": "lowChargeColor",
         "type": "boolean",
-        "label": "Colour the bar when charge is low",
-        "description": "The bar's icons and values turn yellow at 20% and red at 10%, in the theme's colours.",
+        "label": "Yellow at low charge",
+        "description": "The bar's icons and values turn the theme's yellow at the low charge level and below.",
         "defaultValue": true
+      },
+      {
+        "key": "lowCharge",
+        "type": "integer",
+        "label": "Low charge (%)",
+        "min": 5,
+        "max": 95,
+        "step": 5,
+        "defaultValue": 20
+      },
+      {
+        "key": "criticalChargeColor",
+        "type": "boolean",
+        "label": "Red at critical charge",
+        "description": "The bar's icons and values turn the bar's red at the critical charge level and below, over the yellow.",
+        "defaultValue": true
+      },
+      {
+        "key": "criticalCharge",
+        "type": "integer",
+        "label": "Critical charge (%)",
+        "min": 5,
+        "max": 95,
+        "step": 5,
+        "defaultValue": 10
       },
       {
         "key": "hiddenBlocks",

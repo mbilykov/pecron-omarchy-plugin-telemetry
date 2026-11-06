@@ -31,6 +31,10 @@ QtObject {
   readonly property color caution: themeColor(paletteFile.text(), "yellow")
     || themeColor(paletteFile.text(), "orange") || "#e5c050"
 
+  // The bar's own red, as other widgets show trouble in it: the bar's
+  // active colour, which is the theme's red unless its shell.toml says else.
+  readonly property color urgent: Commons.Color.bar.active
+
   // Red for something wrong with the station, such as a fault it reports:
   // the shell's own colour for errors, as on the lock screen.
   readonly property color error: Commons.Color.urgent

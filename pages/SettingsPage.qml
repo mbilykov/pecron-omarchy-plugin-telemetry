@@ -229,18 +229,42 @@ Column {
         hint: modelData.hint
         sample: Model.barSample(page.tr, modelData.id, page.telemetry, page.prefs.powerUnit)
         checked: page.prefs.barItems.indexOf(modelData.id) >= 0
+        last: index === Model.BAR_ITEMS.length - 1
         onToggled: page.prefs.toggleBarItem(modelData.id)
       }
     }
+  }
 
-    CheckRow {
+  // The bar's colours as the charge runs low: yellow, then red, each with
+  // its switch and the level it starts at.
+  Box {
+    theme: page.theme
+    title: page.tr.t("prefs.lowCharge")
+    width: parent.width
+
+    ChargeColorRow {
       theme: page.theme
       width: parent.width
-      label: page.tr.t("prefs.chargeColors")
-      hint: page.tr.t("prefs.chargeColorsHint", Model.LOW_CHARGE, Model.CRITICAL_CHARGE)
-      checked: page.prefs.chargeColors
+      label: page.tr.t("prefs.chargeYellow")
+      hint: page.tr.t("prefs.chargeYellowHint")
+      swatch: page.theme.caution
+      checked: page.prefs.lowChargeColor
+      level: page.prefs.lowCharge
+      onToggled: page.prefs.save({ lowChargeColor: !page.prefs.lowChargeColor })
+      onLevelPicked: function(level) { page.prefs.save({ lowCharge: level }) }
+    }
+
+    ChargeColorRow {
+      theme: page.theme
+      width: parent.width
+      label: page.tr.t("prefs.chargeRed")
+      hint: page.tr.t("prefs.chargeRedHint")
+      swatch: page.theme.urgent
+      checked: page.prefs.criticalChargeColor
+      level: page.prefs.criticalCharge
       last: true
-      onToggled: page.prefs.save({ chargeColors: !page.prefs.chargeColors })
+      onToggled: page.prefs.save({ criticalChargeColor: !page.prefs.criticalChargeColor })
+      onLevelPicked: function(level) { page.prefs.save({ criticalCharge: level }) }
     }
   }
 

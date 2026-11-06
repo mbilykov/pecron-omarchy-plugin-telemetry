@@ -13,6 +13,8 @@ Item {
   property bool last: false
   // Wrap a long hint onto more lines instead of cutting it short.
   property bool wrapHint: false
+  // Room kept clear on the right for a control laid over the row.
+  property real trailing: 0
   signal toggled()
 
   readonly property color fg: theme.foreground
@@ -75,6 +77,7 @@ Item {
   Text {
     id: checkSample
     anchors.right: parent.right
+    anchors.rightMargin: check.trailing
     anchors.verticalCenter: parent.verticalCenter
     textFormat: Text.PlainText
     text: check.sample
