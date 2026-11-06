@@ -27,9 +27,11 @@ Column {
   }
 
   // The last poll, switch or setting failed. A locked keyring has its own
-  // banner below.
+  // banner below, and a station out of reach none: the offline state says
+  // so, and the connection's tooltip says why.
   Banner {
     visible: notices.station.errorText !== "" && notices.station.storeIssue !== "locked"
+      && !Model.isUnreachable(notices.station.errorText)
     width: notices.width
     theme: notices.theme
     level: "error"

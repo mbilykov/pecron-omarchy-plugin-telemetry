@@ -95,7 +95,7 @@ Item {
     PanelToolTip {
       visible: linkHover.containsMouse
       text: Model.linkTooltip(link.theme.strings, link.station.telemetry.transport, link.station.online, link.station.updatedAt, link.station.now,
-        link.cloudUsage)
+        link.cloudUsage, link.station.errorText)
     }
   }
 }

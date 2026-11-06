@@ -44,24 +44,33 @@ function capitalize(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""
 }
 
+// A poll that found no station: "station unreachable (wifi: why; cloud:
+// why)". The station is off or out of reach, which the offline state already
+// says, so it is no failure to act on: the panel shows no banner for it, and
+// the reasons go in the connection's tooltip. A command that could not reach
+// the station says so differently and keeps its banner.
+function isUnreachable(message) {
+  return /^station unreachable(?: \(.*\))?$/.test(String(message || ""))
+}
+
+// The reasons of an unreachable poll, a line per connection.
+function unreachableReasons(S, message) {
+  var unreachable = /^station unreachable(?: \((.*)\))?$/.exec(String(message || ""))
+  if (!unreachable || !unreachable[1]) return ""
+  return unreachable[1].split("; ").map(function(reason) {
+    var parts = /^(\w+): (.*)$/.exec(reason)
+    if (!parts || !noticeTransport(S, parts[1])) return capitalize(reason)
+    // "cloud: cloud unreachable" says the cloud twice.
+    var why = parts[2].indexOf(parts[1] + " ") === 0 ? parts[2].slice(parts[1].length + 1) : parts[2]
+    return noticeTransport(S, parts[1]) + ": " + why
+  }).join("\n")
+}
+
 function errorNotice(S, message) {
   var error = String(message || "")
   if (error === "") return { title: S.t("notice.bridgeFailed"), text: "" }
-  // "station unreachable (wifi: why; cloud: why)": a line per connection.
-  var unreachable = /^station unreachable(?: \((.*)\))?$/.exec(error)
-  if (unreachable) {
-    var reasons = unreachable[1] ? unreachable[1].split("; ") : []
-    return {
-      title: S.t("notice.unreachable"),
-      text: reasons.map(function(reason) {
-        var parts = /^(\w+): (.*)$/.exec(reason)
-        if (!parts || !noticeTransport(S, parts[1])) return capitalize(reason)
-        // "cloud: cloud unreachable" says the cloud twice.
-        var why = parts[2].indexOf(parts[1] + " ") === 0 ? parts[2].slice(parts[1].length + 1) : parts[2]
-        return noticeTransport(S, parts[1]) + ": " + why
-      }).join("\n")
-    }
-  }
+  if (isUnreachable(error))
+    return { title: S.t("notice.unreachable"), text: unreachableReasons(S, error) }
   if (error === "station unreachable, command not sent")
     return { title: S.t("notice.unreachable"), text: S.t("notice.notSent") }
   var unconfirmed = /^(.*): sent but not confirmed$/.exec(error)
@@ -277,11 +286,16 @@ function linkIcon(transport, online) {
   return String.fromCodePoint(TRANSPORTS[transportId(transport)].icon)
 }
 
-function linkTooltip(S, transport, online, updatedAt, now, usage) {
-  if (!online) return updatedAt ? S.t("link.lastReading", shortAge(S, updatedAt, now)) : S.t("link.notConnected")
-  var text = S.t("link.via." + transportId(transport), shortAge(S, updatedAt, now))
-  if (!usage) return text
-  return text + "\n" + S.t(usage.near ? "link.cloudUsageNear" : "link.cloudUsage", usage.used, usage.limit)
+// error is the last poll's: why the station could not be reached, if so.
+function linkTooltip(S, transport, online, updatedAt, now, usage, error) {
+  var lines = [!online
+    ? (updatedAt ? S.t("link.lastReading", shortAge(S, updatedAt, now)) : S.t("link.notConnected"))
+    : S.t("link.via." + transportId(transport), shortAge(S, updatedAt, now))]
+  var reasons = unreachableReasons(S, error)
+  if (reasons) lines.push(reasons)
+  if (online && usage)
+    lines.push(S.t(usage.near ? "link.cloudUsageNear" : "link.cloudUsage", usage.used, usage.limit))
+  return lines.join("\n")
 }
 
 function acDetail(S, t) {
