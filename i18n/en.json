@@ -210,6 +210,8 @@
   "prefs.grid": "GRID",
   "prefs.gridNormal": "normal %1–%2 V",
   "prefs.statusBar": "STATUS BAR",
+  "prefs.chargeColors": "Colour icons when charge is low",
+  "prefs.chargeColorsHint": "orange at %1%, red at %2%",
   "prefs.panelBlocks": "PANEL BLOCKS",
   "prefs.station": "STATION",
   "prefs.lookingBluetooth": "Looking for it over Bluetooth…",

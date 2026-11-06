@@ -198,6 +198,8 @@
   "prefs.grid": "SIEĆ",
   "prefs.gridNormal": "norma %1–%2 V",
   "prefs.statusBar": "PASEK STANU",
+  "prefs.chargeColors": "Koloruj ikony przy niskim naładowaniu",
+  "prefs.chargeColorsHint": "pomarańczowe od %1%, czerwone od %2%",
   "prefs.panelBlocks": "BLOKI PANELU",
   "prefs.station": "STACJA",
   "prefs.lookingBluetooth": "Szukanie przez Bluetooth…",

@@ -18,6 +18,8 @@ QtObject {
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
   // Ids in the order they were added; see Model.barOrder.
   readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
+  // Whether the bar's icons turn orange, then red, as the charge runs low.
+  readonly property bool chargeColors: host.setting("chargeColors", true) !== false
   // Ids of the readings page's blocks to leave out; see Model.PANEL_BLOCKS.
   readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
 

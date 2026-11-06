@@ -18,6 +18,12 @@ Panel {
   // Index into stationState.outputs of the row under the keyboard cursor, or -1.
   property int cursorIndex: -1
 
+  // The bar's icons turn orange at low charge and red, the bar's own urgent
+  // colour, near empty; see Model.chargeLevel.
+  readonly property string chargeLevel: widgetPrefs.chargeColors
+    ? Model.chargeLevel(stationState.telemetry, stationState.online) : ""
+  readonly property color chargeColor: chargeLevel === "critical" ? root.bar.urgent : widgetTheme.warning
+
   readonly property bool showText: (stationState.online || !stationState.configured) && !(root.bar && root.bar.vertical)
 
   implicitWidth: showText ? textButton.implicitWidth : button.implicitWidth
@@ -74,6 +80,9 @@ Panel {
     readonly property bool drawn: !stationState.configured || parts.length > 0
     text: !stationState.configured ? Model.SIGN_IN_LABEL : Model.icon(stationState.telemetry.state, true)
     tooltipText: ""
+    // Colours the lone icon when no value is chosen.
+    active: root.chargeLevel !== ""
+    activeColor: root.chargeColor
     onPressed: function(b) { root.onBarPressed(b) }
 
     // The sign-in label and its icon, and each value and its icon, are drawn
@@ -101,7 +110,7 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: modelData.icon
-            color: textButton.foreground
+            color: root.chargeLevel !== "" ? root.chargeColor : textButton.foreground
             font.family: textButton.fontFamily
             font.pixelSize: textButton.fontSize
             renderType: Text.NativeRendering
@@ -156,6 +165,8 @@ Panel {
     bar: root.bar
     text: Model.icon(stationState.telemetry.state, stationState.online, stationState.storeIssue, stationState.configured)
     tooltipText: ""
+    active: root.chargeLevel !== ""
+    activeColor: root.chargeColor
     onPressed: function(b) { root.onBarPressed(b) }
   }
 

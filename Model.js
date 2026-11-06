@@ -506,6 +506,20 @@ function shownLanguage(setting, systemLanguage, available) {
 var DEFAULT_LAYOUT = "a2"
 var DEFAULT_BAR_ITEMS = ["soc", "time"]
 
+// Charge, in percent, at or below which the bar's icons turn orange, then
+// red, when the chargeColors setting is on.
+var LOW_CHARGE = 20
+var CRITICAL_CHARGE = 10
+
+// "critical", "low" or "" for the charge of a reading. An offline station's
+// charge is stale, so it gives "".
+function chargeLevel(t, online) {
+  if (!online || !t || !isNumber(t.soc)) return ""
+  if (t.soc <= CRITICAL_CHARGE) return "critical"
+  if (t.soc <= LOW_CHARGE) return "low"
+  return ""
+}
+
 function layoutSetting(value) {
   for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].id === value) return value
   return DEFAULT_LAYOUT

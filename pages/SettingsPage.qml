@@ -229,9 +229,18 @@ Column {
         hint: modelData.hint
         sample: Model.barSample(page.tr, modelData.id, page.telemetry, page.prefs.powerUnit)
         checked: page.prefs.barItems.indexOf(modelData.id) >= 0
-        last: index === Model.BAR_ITEMS.length - 1
         onToggled: page.prefs.toggleBarItem(modelData.id)
       }
+    }
+
+    CheckRow {
+      theme: page.theme
+      width: parent.width
+      label: page.tr.t("prefs.chargeColors")
+      hint: page.tr.t("prefs.chargeColorsHint", Model.LOW_CHARGE, Model.CRITICAL_CHARGE)
+      checked: page.prefs.chargeColors
+      last: true
+      onToggled: page.prefs.save({ chargeColors: !page.prefs.chargeColors })
     }
   }
 

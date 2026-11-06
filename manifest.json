@@ -26,6 +26,7 @@
         "soc",
         "time"
       ],
+      "chargeColors": true,
       "gridVoltage": "230",
       "hiddenBlocks": []
     },
@@ -152,6 +153,13 @@
             "label": "Runtime at current load"
           }
         ]
+      },
+      {
+        "key": "chargeColors",
+        "type": "boolean",
+        "label": "Colour icons when charge is low",
+        "description": "The bar's icons turn orange at 20% and red at 10%, in the theme's colours.",
+        "defaultValue": true
       },
       {
         "key": "hiddenBlocks",

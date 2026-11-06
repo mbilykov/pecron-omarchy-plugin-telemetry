@@ -207,6 +207,8 @@
   "prefs.grid": "МЕРЕЖА",
   "prefs.gridNormal": "норма %1–%2 В",
   "prefs.statusBar": "ПАНЕЛЬ СТАНУ",
+  "prefs.chargeColors": "Колір значків при низькому заряді",
+  "prefs.chargeColorsHint": "помаранчеві з %1%, червоні з %2%",
   "prefs.panelBlocks": "БЛОКИ ПАНЕЛІ",
   "prefs.station": "СТАНЦІЯ",
   "prefs.lookingBluetooth": "Шукаю через Bluetooth…",
