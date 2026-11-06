@@ -54,7 +54,7 @@ station. It removes the config and the station's key.
 
 ### From pecron-monitor
 
-If pecron-monitor's `--setup` already ran, its config can be imported instead:
+If [pecron-monitor]'s `--setup` already ran, its config can be imported instead:
 
 ```bash
 cd ~/.config/omarchy/plugins/michael.pecron
@@ -287,5 +287,7 @@ bridge's own error messages stay in English.
 
 ## Vendored code
 
-`vendor/pecron_monitor` holds the protocol code from pecron-monitor, MIT licensed.
+`vendor/pecron_monitor` holds the protocol code from [pecron-monitor], MIT licensed.
 See its `VENDORED.md` for the version and how to update it.
+
+[pecron-monitor]: https://github.com/attractify-logan/pecron-monitor
