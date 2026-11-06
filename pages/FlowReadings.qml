@@ -30,6 +30,9 @@ Column {
   readonly property bool pvIn: live && telemetry.dc_in_w > 0
   readonly property bool acOut: live && station.isOn("ac")
   readonly property bool dcOut: live && station.isOn("dc")
+  // In bypass the outlets run straight from the grid and the station reads
+  // no output power, so AC OUT says so in place of the watts, as A2 does.
+  readonly property bool acBypass: acOut && Model.isBypass(telemetry)
   // The flow's widths: sources and outlets, the links, the battery between.
   readonly property real sideWidth: Math.round(width * 0.26)
   readonly property real linkWidth: Math.round(width * 0.065)
@@ -323,7 +326,7 @@ Column {
         theme: page.theme
         caption: "AC OUT"
         icon: 0xF07E7 // power-socket-eu
-        value: page.acOut ? Model.watts(page.telemetry.ac_out_w) : "off"
+        value: !page.acOut ? "off" : page.acBypass ? "bypass" : Model.watts(page.telemetry.ac_out_w)
         detail: page.acOut ? Model.unit(page.telemetry.ac_out_v, "V") + " · " + Model.unit(page.telemetry.ac_out_hz, "Hz") : ""
         active: page.acOut
       }
