@@ -120,9 +120,10 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
 | `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`, left to right in this order. Ticking one in settings adds it on the right. An empty list leaves the icon. |
-| `lowChargeColor` | `true` | The bar's icons and values turn the theme's yellow at `lowCharge` and below. Under LOW CHARGE in settings. |
+| `chargingColor` | `true` | The bar's icons and values turn the theme's green while the station charges. Under BAR COLOURS in settings. |
+| `lowChargeColor` | `true` | The bar's icons and values turn the theme's yellow at `lowCharge` and below, unless the station is charging. |
 | `lowCharge` | `20` | Charge in percent where the yellow starts, 5 to 95 in steps of 5. |
-| `criticalChargeColor` | `true` | The bar's icons and values turn the bar's urgent red at `criticalCharge` and below, over the yellow. |
+| `criticalChargeColor` | `true` | The bar's icons and values turn the bar's urgent red at `criticalCharge` and below, over the yellow, unless the station is charging. |
 | `criticalCharge` | `10` | Charge in percent where the red starts, 5 to 95 in steps of 5. |
 | `hiddenBlocks` | `[]` | Panel blocks left out, from `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
 

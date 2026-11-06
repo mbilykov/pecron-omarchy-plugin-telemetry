@@ -19,7 +19,9 @@ QtObject {
   // Ids in the order they were added; see Model.barOrder.
   readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
   // The bar's icons and values turn the theme's yellow at lowCharge percent
-  // and red at criticalCharge, each while its switch is on.
+  // and red at criticalCharge while the station is not charging, and green
+  // while it charges, each while its switch is on.
+  readonly property bool chargingColor: host.setting("chargingColor", true) !== false
   readonly property bool lowChargeColor: host.setting("lowChargeColor", true) !== false
   readonly property int lowCharge: Model.chargeSetting(host.setting("lowCharge", Model.DEFAULT_LOW_CHARGE), Model.DEFAULT_LOW_CHARGE)
   readonly property bool criticalChargeColor: host.setting("criticalChargeColor", true) !== false

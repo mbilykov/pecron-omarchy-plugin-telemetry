@@ -18,12 +18,15 @@ Panel {
   // Index into stationState.outputs of the row under the keyboard cursor, or -1.
   property int cursorIndex: -1
 
-  // The bar's icons and values turn the theme's yellow at low charge and
-  // red, the bar's own urgent colour, near empty; see Model.chargeLevel.
+  // The bar's icons and values turn the theme's green while charging, its
+  // yellow at low charge and red, the bar's own urgent colour, near empty;
+  // see Model.chargeLevel.
   readonly property string chargeLevel: Model.chargeLevel(stationState.telemetry, stationState.online,
     widgetPrefs.lowChargeColor ? widgetPrefs.lowCharge : 0,
-    widgetPrefs.criticalChargeColor ? widgetPrefs.criticalCharge : 0)
-  readonly property color chargeColor: chargeLevel === "critical" ? widgetTheme.urgent : widgetTheme.caution
+    widgetPrefs.criticalChargeColor ? widgetPrefs.criticalCharge : 0,
+    widgetPrefs.chargingColor)
+  readonly property color chargeColor: chargeLevel === "critical" ? widgetTheme.urgent
+    : chargeLevel === "charging" ? widgetTheme.positive : widgetTheme.caution
 
   readonly property bool showText: (stationState.online || !stationState.configured) && !(root.bar && root.bar.vertical)
 

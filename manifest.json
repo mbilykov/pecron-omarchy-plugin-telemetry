@@ -26,6 +26,7 @@
         "soc",
         "time"
       ],
+      "chargingColor": true,
       "lowChargeColor": true,
       "lowCharge": 20,
       "criticalChargeColor": true,
@@ -158,10 +159,17 @@
         ]
       },
       {
+        "key": "chargingColor",
+        "type": "boolean",
+        "label": "Green while charging",
+        "description": "The bar's icons and values turn the theme's green while the station charges. The low-charge colours wait until it stops.",
+        "defaultValue": true
+      },
+      {
         "key": "lowChargeColor",
         "type": "boolean",
         "label": "Yellow at low charge",
-        "description": "The bar's icons and values turn the theme's yellow at the low charge level and below.",
+        "description": "The bar's icons and values turn the theme's yellow at the low charge level and below, unless the station is charging.",
         "defaultValue": true
       },
       {
@@ -177,7 +185,7 @@
         "key": "criticalChargeColor",
         "type": "boolean",
         "label": "Red at critical charge",
-        "description": "The bar's icons and values turn the bar's red at the critical charge level and below, over the yellow.",
+        "description": "The bar's icons and values turn the bar's red at the critical charge level and below, over the yellow, unless the station is charging.",
         "defaultValue": true
       },
       {

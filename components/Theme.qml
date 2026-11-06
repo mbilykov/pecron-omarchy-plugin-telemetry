@@ -31,6 +31,9 @@ QtObject {
   readonly property color caution: themeColor(paletteFile.text(), "yellow")
     || themeColor(paletteFile.text(), "orange") || "#e5c050"
 
+  // Green for a station charging, in the bar: the theme's green.
+  readonly property color positive: themeColor(paletteFile.text(), "green") || "#8fbf6f"
+
   // The bar's own red, as other widgets show trouble in it: the bar's
   // active colour, which is the theme's red unless its shell.toml says else.
   readonly property color urgent: Commons.Color.bar.active

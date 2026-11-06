@@ -3,9 +3,10 @@ import qs.Commons
 import qs.Ui
 import "../Model.js" as Model
 
-// One of the bar's low-charge colours in the settings: its switch, a swatch
-// of the colour, and the charge at or below which it shows, stepped with −
-// and +. The stepper takes clicks before the row's own check area.
+// One of the bar's colours in the settings: its switch, a swatch of the
+// colour, and for the low-charge ones the charge at or below which it shows,
+// stepped with − and +. The stepper takes clicks before the row's own check
+// area.
 Item {
   id: row
   required property Theme theme
@@ -15,6 +16,9 @@ Item {
   property bool checked: false
   property int level: 0
   property bool last: false
+  // Without a level, the row shows only the swatch, kept in line with the
+  // swatches of the rows that have one.
+  property bool stepped: true
   signal toggled()
   signal levelPicked(int level)
 
@@ -54,14 +58,15 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       iconText: String.fromCodePoint(0xF0374) // minus
       bordered: true
-      enabled: row.level > Model.CHARGE_STEP
-      opacity: enabled ? 1 : 0.4
+      enabled: row.stepped && row.level > Model.CHARGE_STEP
+      opacity: !row.stepped ? 0 : enabled ? 1 : 0.4
       foreground: row.fg
       fontFamily: row.theme.fontFamily
       onClicked: row.levelPicked(Model.steppedCharge(row.level, -1))
     }
 
     Text {
+      opacity: row.stepped ? 1 : 0
       anchors.verticalCenter: parent.verticalCenter
       // Wide enough for "95%", so the buttons stay put.
       width: widest.implicitWidth
@@ -84,8 +89,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       iconText: String.fromCodePoint(0xF0415) // plus
       bordered: true
-      enabled: row.level < 100 - Model.CHARGE_STEP
-      opacity: enabled ? 1 : 0.4
+      enabled: row.stepped && row.level < 100 - Model.CHARGE_STEP
+      opacity: !row.stepped ? 0 : enabled ? 1 : 0.4
       foreground: row.fg
       fontFamily: row.theme.fontFamily
       onClicked: row.levelPicked(Model.steppedCharge(row.level, 1))

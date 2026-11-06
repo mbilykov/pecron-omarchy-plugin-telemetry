@@ -526,11 +526,15 @@ function steppedCharge(level, direction) {
   return Math.max(CHARGE_STEP, Math.min(100 - CHARGE_STEP, next))
 }
 
-// "critical", "low" or "" for the charge of a reading, given the levels of
-// the two colours, 0 for one switched off. Red wins where both apply. An
-// offline station's charge is stale, so it gives "".
-function chargeLevel(t, online, low, critical) {
-  if (!online || !t || !isNumber(t.soc)) return ""
+// The bar's colour for a reading: "charging" while the station charges and
+// chargingColor is on, else "critical" or "low" by its charge, given the
+// levels of the two colours, 0 for one switched off. Red wins where both
+// apply, and a charging station is never low: its charge is on the way up.
+// An offline station's reading is stale, so it gives "".
+function chargeLevel(t, online, low, critical, chargingColor) {
+  if (!online || !t) return ""
+  if (t.state === "charging") return chargingColor ? "charging" : ""
+  if (!isNumber(t.soc)) return ""
   if (critical > 0 && t.soc <= critical) return "critical"
   if (low > 0 && t.soc <= low) return "low"
   return ""

@@ -235,12 +235,23 @@ Column {
     }
   }
 
-  // The bar's colours as the charge runs low: yellow, then red, each with
-  // its switch and the level it starts at.
+  // The bar's colours: green while charging, and as the charge runs low
+  // yellow, then red, each with its switch and the level it starts at.
   Box {
     theme: page.theme
-    title: page.tr.t("prefs.lowCharge")
+    title: page.tr.t("prefs.barColours")
     width: parent.width
+
+    ChargeColorRow {
+      theme: page.theme
+      width: parent.width
+      label: page.tr.t("prefs.chargeGreen")
+      hint: page.tr.t("prefs.chargeGreenHint")
+      swatch: page.theme.positive
+      stepped: false
+      checked: page.prefs.chargingColor
+      onToggled: page.prefs.save({ chargingColor: !page.prefs.chargingColor })
+    }
 
     ChargeColorRow {
       theme: page.theme
