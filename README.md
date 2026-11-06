@@ -290,4 +290,8 @@ bridge's own error messages stay in English.
 `vendor/pecron_monitor` holds the protocol code from [pecron-monitor], MIT licensed.
 See its `VENDORED.md` for the version and how to update it.
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 [pecron-monitor]: https://github.com/attractify-logan/pecron-monitor
