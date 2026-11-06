@@ -57,6 +57,18 @@
           {
             "value": "uk",
             "label": "Українська"
+          },
+          {
+            "value": "de",
+            "label": "Deutsch"
+          },
+          {
+            "value": "pl",
+            "label": "Polski"
+          },
+          {
+            "value": "ja",
+            "label": "日本語"
           }
         ]
       },

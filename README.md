@@ -9,9 +9,9 @@ signing in to your Pecron account from the panel once, and its key is kept
 encrypted in your keyring. If the station's IP changes, the plugin finds it
 again on your home network.
 
-The panel speaks English and Ukrainian: it follows Omarchy's language, or
-the one picked under LANGUAGE in its settings. See
-[Translations](#translations) to add another.
+The panel speaks English, Ukrainian, German, Polish and Japanese: it
+follows Omarchy's language, or the one picked under LANGUAGE in its
+settings. See [Translations](#translations) to add another.
 
 ## Connect a station
 
