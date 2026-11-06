@@ -506,7 +506,7 @@ function shownLanguage(setting, systemLanguage, available) {
 var DEFAULT_LAYOUT = "a2"
 var DEFAULT_BAR_ITEMS = ["soc", "time"]
 
-// Charge, in percent, at or below which the bar's icons turn orange, then
+// Charge, in percent, at or below which the bar's icons and values turn yellow, then
 // red, when the chargeColors setting is on.
 var LOW_CHARGE = 20
 var CRITICAL_CHARGE = 10

@@ -25,6 +25,12 @@ QtObject {
   readonly property color warning: themeColor(paletteFile.text(), "orange")
     || themeColor(paletteFile.text(), "yellow") || "#e5a050"
 
+  // Yellow for charge running low in the bar. A theme's orange sits too near
+  // its red to tell apart at a glance, as in Tokyo Night, so the bar takes
+  // its yellow, then its orange.
+  readonly property color caution: themeColor(paletteFile.text(), "yellow")
+    || themeColor(paletteFile.text(), "orange") || "#e5c050"
+
   // Red for something wrong with the station, such as a fault it reports:
   // the shell's own colour for errors, as on the lock screen.
   readonly property color error: Commons.Color.urgent
