@@ -78,6 +78,26 @@ Column {
     }
   }
 
+  // System, which names the language it comes to, then each catalog in
+  // i18n/, named in itself. First on the page: the list opens downwards and
+  // cannot leave the panel, so it needs the page's height below it.
+  Box {
+    theme: page.theme
+    title: page.tr.t("prefs.language")
+    width: parent.width
+
+    Dropdown {
+      width: parent.width
+      showLabel: false
+      value: page.prefs.language
+      options: [{ value: "system", label: page.tr.t("language.system", page.tr.languageName(page.tr.systemShown)) }]
+        .concat(page.tr.languages)
+      foreground: page.fg
+      fontFamily: page.theme.fontFamily
+      onChanged: function(value) { page.prefs.save({ language: value }) }
+    }
+  }
+
   Box {
     theme: page.theme
     title: page.tr.t("prefs.layout")
@@ -234,25 +254,6 @@ Column {
         last: index === Model.PANEL_BLOCKS.length - 1
         onToggled: page.prefs.toggleBlock(modelData.id)
       }
-    }
-  }
-
-  // System, which names the language it comes to, then each catalog in
-  // i18n/, named in itself.
-  Box {
-    theme: page.theme
-    title: page.tr.t("prefs.language")
-    width: parent.width
-
-    Dropdown {
-      width: parent.width
-      showLabel: false
-      value: page.prefs.language
-      options: [{ value: "system", label: page.tr.t("language.system", page.tr.languageName(page.tr.systemShown)) }]
-        .concat(page.tr.languages)
-      foreground: page.fg
-      fontFamily: page.theme.fontFamily
-      onChanged: function(value) { page.prefs.save({ language: value }) }
     }
   }
 
