@@ -9,6 +9,10 @@ signing in to your Pecron account from the panel once, and its key is kept
 encrypted in your keyring. If the station's IP changes, the plugin finds it
 again on your home network.
 
+The panel speaks English and Ukrainian: it follows Omarchy's language, or
+the one picked under LANGUAGE in its settings. See
+[Translations](#translations) to add another.
+
 ## Connect a station
 
 You need the station on your Wi-Fi, this computer on the same network, and your
@@ -111,6 +115,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `pollSeconds` | `30` | Refresh interval, minimum 15. The open panel refreshes every 15 s. |
+| `language` | `"system"` | `system` follows Setup > Language, falling back to English for a language with no translation; a code such as `en` or `uk` picks the file `i18n/<code>.json`. |
 | `layout` | `"a2"` | Panel layout: `a2`, Battery first, or `flow`, the power flow from sources through the battery to the outlets (design B1). Any other value shows A2. |
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
 | `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
@@ -260,15 +265,20 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 
 ### Translations
 
-The widget follows the language picked under Setup > Language, without a
-shell restart. Its text lives in `i18n/<code>.json`, one file per Omarchy
-language code (`$OMARCHY_PATH/default/i18n/locales.json` lists them). A
+The widget's language is set under LANGUAGE in its settings: System
+follows the language picked under Setup > Language, or a language can be
+picked whatever the system uses. Either takes effect without a shell
+restart. The text lives in `i18n/<code>.json`, one file per Omarchy language
+code (`$OMARCHY_PATH/default/i18n/locales.json` lists them). Every file
+there is offered in the settings after a shell restart, so a new language
+needs only its file: its name, decimal separator and date format come from
+that registry, and its plural rules from the shell's `Commons/Plural.js`. A
 string missing from a language falls back to English, so a new language can
-start with a few strings. Keep `%1`, `%2` in place, and give a counted
-string the plural forms its language uses, as `fault.count` does in
-`uk.json`. Electrical units are `unit.*` keys (Вт, кВт·год in Ukrainian);
-brand names stay as they are. The bridge's own error messages stay in
-English.
+start with a few strings, and a system language with no file shows English.
+Keep `%1`, `%2` in place, and give a counted string the plural forms its
+language uses, as `fault.count` does in `uk.json`. Electrical units are
+`unit.*` keys (Вт, кВт·год in Ukrainian); brand names stay as they are. The
+bridge's own error messages stay in English.
 
 ## Vendored code
 

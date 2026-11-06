@@ -1,4 +1,7 @@
 {
+  "language.system": "System (%1)",
+  "prefs.language": "LANGUAGE",
+
   "common.settings": "Settings",
   "common.back": "Back",
   "common.cancel": "Cancel",

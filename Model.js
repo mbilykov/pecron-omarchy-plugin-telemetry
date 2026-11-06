@@ -470,6 +470,25 @@ function barItems(S) {
   return translated(S, BAR_ITEMS, "bar", ["label", "hint"])
 }
 
+// The widget's language setting: "system", which follows Setup > Language,
+// or the code of a catalog in i18n/, as Omarchy names its languages (uk,
+// pt-BR). Any catalog found there counts, so one dropped in shows up.
+var DEFAULT_LANGUAGE = "system"
+
+function languageSetting(value) {
+  var code = String(value || "")
+  return /^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(code) ? code : DEFAULT_LANGUAGE
+}
+
+// The catalog to show for a setting, given the codes with one: the language
+// picked, or the system's, or its base language (pt-BR to pt), else English.
+function shownLanguage(setting, systemLanguage, available) {
+  var code = setting === "system" ? String(systemLanguage || "en") : setting
+  if (available.indexOf(code) >= 0) return code
+  var base = code.split("-")[0]
+  return available.indexOf(base) >= 0 ? base : "en"
+}
+
 var DEFAULT_LAYOUT = "a2"
 var DEFAULT_BAR_ITEMS = ["soc", "time"]
 

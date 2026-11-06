@@ -11,6 +11,8 @@ QtObject {
 
   readonly property int pollSeconds: Math.max(15, Number(host.setting("pollSeconds", 30)) || 30)
   // "a2" or "flow"; see Model.LAYOUTS.
+  // "system" or the code of a catalog in i18n/; see Model.languageSetting.
+  readonly property string language: Model.languageSetting(host.setting("language", Model.DEFAULT_LANGUAGE))
   readonly property string layout: Model.layoutSetting(host.setting("layout", Model.DEFAULT_LAYOUT))
   readonly property string powerUnit: Model.unitSetting(host.setting("powerUnit", "W"))
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))

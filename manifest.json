@@ -19,6 +19,7 @@
     "defaultSection": "right",
     "defaults": {
       "pollSeconds": 30,
+      "language": "system",
       "layout": "a2",
       "powerUnit": "W",
       "barItems": [
@@ -37,6 +38,27 @@
         "max": 600,
         "step": 5,
         "defaultValue": 30
+      },
+      {
+        "key": "language",
+        "type": "enum",
+        "label": "Language",
+        "description": "The widget's language: the one picked under Setup > Language, or one it has a translation for.",
+        "defaultValue": "system",
+        "options": [
+          {
+            "value": "system",
+            "label": "System"
+          },
+          {
+            "value": "en",
+            "label": "English"
+          },
+          {
+            "value": "uk",
+            "label": "Українська"
+          }
+        ]
       },
       {
         "key": "layout",

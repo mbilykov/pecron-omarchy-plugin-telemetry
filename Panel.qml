@@ -33,6 +33,7 @@ Panel {
 
   Strings {
     id: widgetStrings
+    setting: widgetPrefs.language
   }
 
   Station {
