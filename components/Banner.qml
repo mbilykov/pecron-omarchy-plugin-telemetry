@@ -11,7 +11,7 @@ import qs.Ui
 //   "error"   red, alert-octagon: something failed or the station is wrong
 //   "warning" orange, alert: fine for now, but worth acting on soon
 //   "notice"  the accent, information: a state that needs a step from you
-// A bridge error goes in as `notice: Model.errorNotice(text)`.
+// A bridge error goes in as `notice: Model.errorNotice(theme.strings, text)`.
 Rectangle {
   id: banner
   required property Theme theme

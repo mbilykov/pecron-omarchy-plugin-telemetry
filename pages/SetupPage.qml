@@ -34,6 +34,8 @@ Column {
   property bool keepCloud: false
 
   readonly property color fg: theme.foreground
+  // The widget's Strings: tr.t(key) is text in the user's language.
+  readonly property var tr: theme.strings
   // What takes the keyboard when the panel opens on this step.
   readonly property Item focusItem: step === "login" ? emailField
     : step === "key" ? keyField
@@ -111,7 +113,7 @@ Column {
 
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      page.errorText = result.error || "Setup failed"
+      page.errorText = result.error || page.tr.t("setup.failed")
       page.errorKind = result.setup || result.store || ""
       if (page.errorKind === "session") page.step = "login"
       if (sent === "search") page.manualIp = true
@@ -190,7 +192,7 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: "Connect a station"
+        text: page.tr.t("setup.title")
         color: page.fg
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.title
@@ -199,9 +201,9 @@ Column {
 
       Caption {
         theme: page.theme
-        text: page.step === "login" ? "1 / 3 · SIGN IN"
-          : page.step === "ip" ? "3 / 3 · NETWORK"
-          : "2 / 3 · STATION"
+        text: page.step === "login" ? page.tr.t("setup.stepLogin")
+          : page.step === "ip" ? page.tr.t("setup.stepNetwork")
+          : page.tr.t("setup.stepStation")
       }
     }
 
@@ -214,7 +216,7 @@ Column {
       bordered: true
       foreground: page.fg
       fontFamily: page.theme.fontFamily
-      tooltipText: "Back"
+      tooltipText: page.tr.t("common.back")
       onClicked: if (!page.busy) page.back()
     }
   }
@@ -228,15 +230,15 @@ Column {
     Note {
       theme: page.theme
       text: page.keepCloud
-        ? "Sign in with your Pecron app account. It fetches the station's key, and is kept, encrypted on this computer, for the cloud."
-        : "Sign in with your Pecron app account. It is used once, to fetch the station's key, and the password is not saved."
+        ? page.tr.t("setup.loginCloud")
+        : page.tr.t("setup.loginOnce")
     }
 
     TextField {
       id: emailField
       width: parent.width
       foreground: page.fg
-      placeholderText: "Email"
+      placeholderText: page.tr.t("common.email")
       inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
       enabled: !page.busy
       onAccepted: passwordField.forceActiveFocus()
@@ -247,16 +249,16 @@ Column {
       width: parent.width
       foreground: page.fg
       password: true
-      placeholderText: "Password"
+      placeholderText: page.tr.t("common.password")
       enabled: !page.busy
       onAccepted: page.signIn()
     }
 
     Dropdown {
       width: parent.width
-      label: "REGION"
+      label: page.tr.t("setup.region")
       value: page.region
-      options: Model.REGIONS
+      options: Model.regions(page.tr)
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       onChanged: function(value) { page.region = value }
@@ -265,15 +267,15 @@ Column {
     CheckRow {
       theme: page.theme
       width: parent.width
-      label: "Also use the Pecron cloud"
-      hint: "reach the station from anywhere; keeps the password"
+      label: page.tr.t("setup.alsoCloud")
+      hint: page.tr.t("setup.alsoCloudHint")
       checked: page.keepCloud
       last: true
       onToggled: if (!page.busy) page.keepCloud = !page.keepCloud
     }
 
     Button {
-      text: "Sign in"
+      text: page.tr.t("common.signIn")
       bordered: true
       focusable: true
       foreground: page.fg
@@ -288,7 +290,7 @@ Column {
     width: parent.width
     spacing: Style.space(6)
 
-    Note { theme: page.theme; text: "Choose the station to show." }
+    Note { theme: page.theme; text: page.tr.t("setup.choose") }
 
     Repeater {
       model: page.devices
@@ -306,7 +308,7 @@ Column {
     }
 
     Button {
-      text: "Enter a Device Key instead"
+      text: page.tr.t("setup.enterKeyInstead")
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       onClicked: page.goTo("key")
@@ -321,21 +323,21 @@ Column {
 
     Note {
       theme: page.theme
-      text: "Enter the station's Device Key. It is in the Pecron app under Device → Settings → Device Info, as 12 characters such as AABBCCDDEEFF; some versions call it Device Code."
+      text: page.tr.t("setup.keyNote")
     }
 
     TextField {
       id: keyField
       width: parent.width
       foreground: page.fg
-      placeholderText: "Device Key"
+      placeholderText: page.tr.t("setup.deviceKey")
       inputMethodHints: Qt.ImhUppercaseOnly | Qt.ImhNoPredictiveText
       enabled: !page.busy
       onAccepted: page.findKey()
     }
 
     Button {
-      text: "Find station"
+      text: page.tr.t("setup.findStation")
       bordered: true
       focusable: true
       foreground: page.fg
@@ -364,8 +366,8 @@ Column {
     Note {
       theme: page.theme
       text: page.manualIp
-        ? "Enter the station's IP address on your Wi-Fi. Your router's list of clients shows it; reserve it there so it does not change."
-        : "The station is looked for on this computer's network. It needs to be on and on the same Wi-Fi."
+        ? page.tr.t("setup.ipManual")
+        : page.tr.t("setup.ipSearch")
     }
 
     TextField {
@@ -386,7 +388,7 @@ Column {
 
       Button {
         visible: page.manualIp
-        text: "Connect"
+        text: page.tr.t("setup.connect")
         bordered: true
         focusable: true
         foreground: page.fg
@@ -397,7 +399,7 @@ Column {
       // The station may simply be off; its key is worth keeping anyway.
       Button {
         visible: page.manualIp && page.errorKind === "unreachable"
-        text: "Save anyway"
+        text: page.tr.t("setup.saveAnyway")
         bordered: true
         focusable: true
         foreground: page.fg
@@ -406,7 +408,7 @@ Column {
       }
 
       Button {
-        text: "Search again"
+        text: page.tr.t("setup.searchAgain")
         bordered: true
         focusable: true
         foreground: page.fg
@@ -416,7 +418,7 @@ Column {
 
       Button {
         visible: !page.manualIp
-        text: "Enter IP"
+        text: page.tr.t("setup.enterIp")
         foreground: page.fg
         fontFamily: page.theme.fontFamily
         onClicked: page.manualIp = true
@@ -455,7 +457,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(2)
 
-      Note { theme: page.theme; text: Model.setupBusyText(page.sentStep) }
+      Note { theme: page.theme; text: Model.setupBusyText(page.tr, page.sentStep) }
 
       Note {
         visible: page.progressText !== ""
@@ -471,6 +473,6 @@ Column {
     width: parent.width
     theme: page.theme
     level: "error"
-    notice: Model.errorNotice(page.errorText)
+    notice: Model.errorNotice(page.tr, page.errorText)
   }
 }

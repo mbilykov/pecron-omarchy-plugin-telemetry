@@ -23,6 +23,8 @@ Column {
   signal revealRequested(Item item)
 
   readonly property var telemetry: station.telemetry
+  // The widget's Strings: tr.t(key) is text in the user's language.
+  readonly property var tr: theme.strings
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
   readonly property bool live: station.online
@@ -79,7 +81,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: Model.stateArrow(page.telemetry.state, page.station.online)
-          + Model.stateLabel(page.telemetry.state, page.station.online, page.station.storeIssue).toUpperCase()
+          + Model.stateLabel(page.tr, page.telemetry.state, page.station.online, page.station.storeIssue).toUpperCase()
         color: page.fg
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.caption
@@ -116,7 +118,7 @@ Column {
       bordered: true
       foreground: page.fg
       fontFamily: page.theme.fontFamily
-      tooltipText: "Settings"
+      tooltipText: page.tr.t("common.settings")
       onClicked: page.settingsRequested()
     }
   }
@@ -140,18 +142,18 @@ Column {
         id: acInNode
         width: parent.width
         theme: page.theme
-        caption: "AC IN"
+        caption: page.tr.t("flow.acIn")
         icon: 0xF06A5 // power-plug
-        value: Model.watts(page.telemetry.ac_in_w)
+        value: Model.watts(page.tr, page.telemetry.ac_in_w)
         active: page.acIn
       }
 
       FlowNode {
         width: parent.width
         theme: page.theme
-        caption: "PV IN"
+        caption: page.tr.t("flow.pvIn")
         icon: 0xF0A72 // solar-power
-        value: Model.watts(page.telemetry.dc_in_w)
+        value: Model.watts(page.tr, page.telemetry.dc_in_w)
         active: page.pvIn
       }
     }
@@ -186,7 +188,7 @@ Column {
           Text {
             id: batteryCaption
             textFormat: Text.PlainText
-            text: "BATTERY"
+            text: page.tr.t("battery.title")
             color: page.fg
             opacity: 0.6
             font.family: page.theme.fontFamily
@@ -197,7 +199,7 @@ Column {
           Text {
             anchors.right: parent.right
             textFormat: Text.PlainText
-            text: Model.signed(page.telemetry.battery_w) + " W"
+            text: Model.signed(page.tr, page.telemetry.battery_w) + " " + Model.unitLabel(page.tr, "W")
             color: page.fg
             opacity: 0.6
             font.family: page.theme.fontFamily
@@ -236,7 +238,7 @@ Column {
             Caption {
               anchors.right: parent.right
               theme: page.theme
-              text: Model.timeLabel(page.telemetry.state).toUpperCase()
+              text: Model.timeLabel(page.tr, page.telemetry.state).toUpperCase()
             }
 
             BigFigure {
@@ -244,13 +246,13 @@ Column {
               theme: page.theme
               numberSize: page.theme.boxFigureSize
               unitSize: Style.font.body
-              parts: Model.durationParts(page.telemetry.minutes, page.telemetry.minutes_estimated)
+              parts: Model.durationParts(page.tr, page.telemetry.minutes, page.telemetry.minutes_estimated)
             }
 
             Text {
               anchors.right: parent.right
               textFormat: Text.PlainText
-              text: Model.etaLabel(page.telemetry, page.station.now)
+              text: Model.etaLabel(page.tr, page.telemetry, page.station.now)
               color: page.fg
               opacity: 0.6
               font.family: page.theme.fontFamily
@@ -279,7 +281,7 @@ Column {
           Text {
             id: packVoltage
             textFormat: Text.PlainText
-            text: Model.unit(page.telemetry.voltage, "V")
+            text: Model.unit(page.tr, page.telemetry.voltage, "V")
             color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: Style.font.caption
@@ -290,7 +292,7 @@ Column {
           Text {
             x: Math.round((packVoltage.width + packTemp.x - width) / 2)
             textFormat: Text.PlainText
-            text: Model.signed(page.telemetry.current) + " A"
+            text: Model.signed(page.tr, page.telemetry.current) + " " + Model.unitLabel(page.tr, "A")
             color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: Style.font.caption
@@ -300,7 +302,7 @@ Column {
             id: packTemp
             anchors.right: parent.right
             textFormat: Text.PlainText
-            text: Model.unit(page.telemetry.temperature, "°C")
+            text: Model.unit(page.tr, page.telemetry.temperature, "°C")
             color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: Style.font.caption
@@ -324,10 +326,10 @@ Column {
         width: parent.width
         height: acInNode.height
         theme: page.theme
-        caption: "AC OUT"
+        caption: page.tr.t("flow.acOut")
         icon: 0xF07E7 // power-socket-eu
-        value: !page.acOut ? "off" : page.acBypass ? "bypass" : Model.watts(page.telemetry.ac_out_w)
-        detail: page.acOut ? Model.unit(page.telemetry.ac_out_v, "V") + " · " + Model.unit(page.telemetry.ac_out_hz, "Hz") : ""
+        value: !page.acOut ? page.tr.t("output.off") : page.acBypass ? page.tr.t("output.bypass") : Model.watts(page.tr, page.telemetry.ac_out_w)
+        detail: page.acOut ? Model.unit(page.tr, page.telemetry.ac_out_v, "V") + " · " + Model.unit(page.tr, page.telemetry.ac_out_hz, "Hz") : ""
         active: page.acOut
       }
 
@@ -335,9 +337,9 @@ Column {
         width: parent.width
         height: acInNode.height
         theme: page.theme
-        caption: "DC OUT"
+        caption: page.tr.t("flow.dcOut")
         icon: 0xF095C // current-dc
-        value: page.dcOut ? Model.watts(page.telemetry.dc_out_w) : "off"
+        value: page.dcOut ? Model.watts(page.tr, page.telemetry.dc_out_w) : page.tr.t("output.off")
         active: page.dcOut
       }
     }
@@ -357,7 +359,7 @@ Column {
       width: parent.width
 
       Repeater {
-        model: Model.powerBalance(page.telemetry)
+        model: Model.powerBalance(page.tr, page.telemetry)
 
         Item {
           required property var modelData
@@ -396,7 +398,7 @@ Column {
             Text {
               width: parent.width
               textFormat: Text.PlainText
-              text: Model.isNumber(modelData.w) ? Model.signed(modelData.w) + " W" : "—"
+              text: Model.isNumber(modelData.w) ? Model.signed(page.tr, modelData.w) + " " + Model.unitLabel(page.tr, "W") : "—"
               color: page.fg
               opacity: modelData.w ? 1 : 0.55
               font.family: page.theme.fontFamily

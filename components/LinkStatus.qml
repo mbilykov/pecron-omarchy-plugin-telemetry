@@ -73,7 +73,7 @@ Item {
       // seconds tick and the icon before it stays put.
       width: Math.max(implicitWidth, ageRoom.width)
       textFormat: Text.PlainText
-      text: Model.shortAge(link.station.updatedAt, link.station.now)
+      text: Model.shortAge(link.theme.strings, link.station.updatedAt, link.station.now)
       color: link.fg
       opacity: 0.6
       font.family: link.theme.fontFamily
@@ -83,7 +83,7 @@ Item {
     TextMetrics {
       id: ageRoom
       font: ageText.font
-      text: "00s ago"
+      text: link.theme.strings.t("age.seconds", "00")
     }
   }
 
@@ -94,7 +94,7 @@ Item {
 
     PanelToolTip {
       visible: linkHover.containsMouse
-      text: Model.linkTooltip(link.station.telemetry.transport, link.station.online, link.station.updatedAt, link.station.now,
+      text: Model.linkTooltip(link.theme.strings, link.station.telemetry.transport, link.station.online, link.station.updatedAt, link.station.now,
         link.cloudUsage)
     }
   }

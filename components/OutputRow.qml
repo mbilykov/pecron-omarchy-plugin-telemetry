@@ -69,7 +69,7 @@ BorderSurface {
         visible: row.station.online && row.station.isOn(row.output) && row.station.pendingOutput !== row.output
           && !row.bypass
         textFormat: Text.PlainText
-        text: Model.watts(row.telemetry[row.output + "_out_w"])
+        text: Model.watts(row.theme.strings, row.telemetry[row.output + "_out_w"])
         color: row.fg
         font.family: row.theme.fontFamily
         font.pixelSize: Style.font.title
@@ -79,7 +79,7 @@ BorderSurface {
       Text {
         anchors.baseline: rowLabel.baseline
         textFormat: Text.PlainText
-        text: row.station.online ? row.station.outputDetail(row.output) : "Unavailable"
+        text: row.station.online ? row.station.outputDetail(row.output) : row.theme.strings.t("common.unavailable")
         color: row.fg
         opacity: 0.6
         font.family: row.theme.fontFamily
@@ -94,8 +94,8 @@ BorderSurface {
       width: parent.width
       textFormat: Text.PlainText
       // The seconds left to click again follow the prompt.
-      text: String.fromCodePoint(0xF0026) + "  " + row.station.confirmText(row.output) // alert
-        + " (" + row.station.confirmSecondsLeft + " sec)"
+      text: String.fromCodePoint(0xF0026) + "  " // alert
+        + row.theme.strings.t("output.confirmSeconds", row.station.confirmText(row.output), row.station.confirmSecondsLeft)
       color: row.warning
       font.family: row.theme.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -109,7 +109,7 @@ BorderSurface {
       width: parent.width
       textFormat: Text.PlainText
       text: (row.gridFault ? String.fromCodePoint(0xF0026) + "  " : "") // alert
-        + Model.bypassNotice(row.telemetry, row.grid)
+        + Model.bypassNotice(row.theme.strings, row.telemetry, row.grid)
       color: row.gridFault ? row.warning : row.fg
       opacity: row.gridFault ? 1 : 0.6
       font.family: row.theme.fontFamily
@@ -140,7 +140,7 @@ BorderSurface {
       Text {
         id: loadText
         textFormat: Text.PlainText
-        text: Model.loadPercent(row.telemetry) + "% of " + Model.watts(row.telemetry.rated_w)
+        text: row.theme.strings.t("output.loadOf", Model.loadPercent(row.telemetry), Model.watts(row.theme.strings, row.telemetry.rated_w))
         color: row.fg
         opacity: 0.6
         font.family: row.theme.fontFamily

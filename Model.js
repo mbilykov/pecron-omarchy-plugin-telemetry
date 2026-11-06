@@ -1,4 +1,9 @@
 // Pure formatting and parsing helpers for Panel.qml.
+//
+// Every function that returns text takes S first: the panel's Strings
+// (components/Strings.qml). S.t(key, ...) gives a string from i18n/ in the
+// user's language, S.num(value) writes a number in it. Keys and English
+// text live in i18n/en.json.
 
 function parseResult(raw) {
   try {
@@ -9,37 +14,59 @@ function parseResult(raw) {
   }
 }
 
+// A list's items with some fields put in the user's language, from keys
+// "<prefix>.<id>.<field>". A field whose catalog value holds "|" becomes a
+// list: "Off|10%|50%|100%".
+function translated(S, items, prefix, fields) {
+  return items.map(function(item) {
+    var copy = {}
+    for (var key in item) copy[key] = item[key]
+    for (var i = 0; i < fields.length; i++) {
+      var text = S.t(prefix + "." + (item.id || item.code || item.value) + "." + fields[i])
+      copy[fields[i]] = fields[i] === "options" ? text.split("|") : text
+    }
+    return copy
+  })
+}
+
 // A bridge error as a notice: { title, text }. The bridge words its errors
-// as one lowercase line, "what; what to do" or "what: why"; the notice puts
-// the first part in the title and the rest below it.
-var NOTICE_TRANSPORTS = { wifi: "Wi-Fi", bluetooth: "Bluetooth", cloud: "Cloud" }
+// in English as one lowercase line, "what; what to do" or "what: why"; the
+// notice puts the first part in the title and the rest below it. The ones
+// the panel knows get their own words; the rest stay in English.
+function noticeTransport(S, id) {
+  if (id === "wifi") return "Wi-Fi"
+  if (id === "bluetooth") return "Bluetooth"
+  if (id === "cloud") return S.t("transport.cloud.name")
+  return ""
+}
 
 function capitalize(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""
 }
 
-function errorNotice(message) {
-  var error = String(message || "Bridge failed")
+function errorNotice(S, message) {
+  var error = String(message || "")
+  if (error === "") return { title: S.t("notice.bridgeFailed"), text: "" }
   // "station unreachable (wifi: why; cloud: why)": a line per connection.
   var unreachable = /^station unreachable(?: \((.*)\))?$/.exec(error)
   if (unreachable) {
     var reasons = unreachable[1] ? unreachable[1].split("; ") : []
     return {
-      title: "Station unreachable",
+      title: S.t("notice.unreachable"),
       text: reasons.map(function(reason) {
         var parts = /^(\w+): (.*)$/.exec(reason)
-        if (!parts || !NOTICE_TRANSPORTS[parts[1]]) return capitalize(reason)
+        if (!parts || !noticeTransport(S, parts[1])) return capitalize(reason)
         // "cloud: cloud unreachable" says the cloud twice.
         var why = parts[2].indexOf(parts[1] + " ") === 0 ? parts[2].slice(parts[1].length + 1) : parts[2]
-        return NOTICE_TRANSPORTS[parts[1]] + ": " + why
+        return noticeTransport(S, parts[1]) + ": " + why
       }).join("\n")
     }
   }
   if (error === "station unreachable, command not sent")
-    return { title: "Station unreachable", text: "The command was not sent." }
+    return { title: S.t("notice.unreachable"), text: S.t("notice.notSent") }
   var unconfirmed = /^(.*): sent but not confirmed$/.exec(error)
   if (unconfirmed)
-    return { title: "Not confirmed", text: "Sent " + unconfirmed[1] + ", but the station did not confirm it." }
+    return { title: S.t("notice.notConfirmed"), text: S.t("notice.notConfirmedText", unconfirmed[1]) }
   // The first "; " or ": " outside brackets splits title from detail.
   var depth = 0
   for (var i = 0; i < error.length - 1; i++) {
@@ -57,15 +84,12 @@ function hasTelemetry(result) {
 }
 
 // storeIssue is the bridge's "store" field: why the station's key could not
-// be read. That is not the station being offline, so it gets its own state.
-var STORE_LABELS = {
-  locked: "Keyring locked",
-  unavailable: "No keyring",
-  missing: "Key missing"
-}
+// be read: "locked", "unavailable" or "missing". That is not the station
+// being offline, so it gets its own state, state.store.<issue>.
+var STORE_ISSUES = ["locked", "unavailable", "missing"]
 
 // The bar's label while no station is connected, before the sign-in icon. An
-// icon alone gets lost among the bar's other icons.
+// icon alone gets lost among the bar's other icons. A brand, so not translated.
 var SIGN_IN_LABEL = "pecron:"
 
 // configured is false while no station is connected: the icon then asks to
@@ -78,65 +102,60 @@ function icon(state, online, storeIssue, configured) {
   return String.fromCodePoint(0xF140B) // lightning-bolt
 }
 
-function stateLabel(state, online, storeIssue) {
-  if (storeIssue) return STORE_LABELS[storeIssue] || "Keyring error"
-  if (!online) return "Offline"
-  if (state === "charging") return "Charging"
-  if (state === "discharging") return "Discharging"
-  return "Idle"
+function stateLabel(S, state, online, storeIssue) {
+  if (storeIssue) return S.t(STORE_ISSUES.indexOf(storeIssue) >= 0 ? "state.store." + storeIssue : "state.store.error")
+  if (!online) return S.t("state.offline")
+  if (state === "charging") return S.t("state.charging")
+  if (state === "discharging") return S.t("state.discharging")
+  return S.t("state.idle")
 }
 
-function watts(value) {
-  return typeof value === "number" ? value + " W" : "—"
+// Electrical units as the language writes them: Вт and кВт·год in
+// Ukrainian. Others, such as % and °C, stay as they are.
+var UNITS = ["W", "kW", "Wh", "kWh", "V", "A", "Ah", "Hz"]
+
+function unitLabel(S, name) {
+  return UNITS.indexOf(name) >= 0 ? S.t("unit." + name) : name
 }
 
-function unit(value, suffix) {
-  return typeof value === "number" ? value + " " + suffix : "—"
+function watts(S, value) {
+  return typeof value === "number" ? S.num(value) + " " + unitLabel(S, "W") : "—"
 }
 
-function duration(minutes) {
-  if (typeof minutes !== "number" || minutes <= 0) return "—"
-  var days = Math.floor(minutes / 1440)
-  var hours = Math.floor((minutes % 1440) / 60)
-  var mins = minutes % 60
-  if (days > 0) return days + "d " + hours + "h"
-  if (hours > 0) return hours + "h " + mins + "m"
-  return mins + "m"
+function unit(S, value, suffix) {
+  return typeof value === "number" ? S.num(value) + " " + unitLabel(S, suffix) : "—"
 }
 
-function age(updatedAt, now) {
-  if (!updatedAt) return "No data yet"
+// "10s ago", "3m ago": the header's short form.
+function shortAge(S, updatedAt, now) {
+  if (!updatedAt) return S.t("age.none")
   var seconds = Math.max(0, Math.floor((now - updatedAt) / 1000))
-  if (seconds < 60) return "Updated " + seconds + "s ago"
+  if (seconds < 60) return S.t("age.seconds", seconds)
   var minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return "Updated " + minutes + "m ago"
-  return "Updated " + Math.floor(minutes / 60) + "h ago"
+  if (minutes < 60) return S.t("age.minutes", minutes)
+  return S.t("age.hours", Math.floor(minutes / 60))
 }
 
-// The header's short form: "10s ago", "3m ago".
-function shortAge(updatedAt, now) {
-  if (!updatedAt) return "no data"
-  return age(updatedAt, now).replace("Updated ", "")
-}
-
-// How the station is reached, from the bridge's "transport" field.
+// How the station is reached, from the bridge's "transport" field. The
+// tooltip names it through link.via.<id>.
 var TRANSPORTS = {
-  wifi: { icon: 0xF05A9, label: "Wi-Fi" },         // wifi
-  bluetooth: { icon: 0xF00AF, label: "Bluetooth" }, // bluetooth
-  cloud: { icon: 0xF015F, label: "the cloud" }      // cloud
+  wifi: { icon: 0xF05A9 },      // wifi
+  bluetooth: { icon: 0xF00AF }, // bluetooth
+  cloud: { icon: 0xF015F }      // cloud
 }
 
 // The connection choices in settings, as `pecron-bridge transport` takes them.
 var TRANSPORT_MODES = [
-  { id: "auto", name: "Auto" },
-  { id: "wifi", name: "Wi-Fi" },
-  { id: "bluetooth", name: "Bluetooth" },
-  { id: "cloud", name: "Cloud" }
+  { id: "auto" },
+  { id: "wifi" },
+  { id: "bluetooth" },
+  { id: "cloud" }
 ]
 
 // The choices to offer: Cloud only once signed in to it.
-function transportModes(hasCloud) {
-  return TRANSPORT_MODES.filter(function(mode) { return mode.id !== "cloud" || hasCloud })
+function transportModes(S, hasCloud) {
+  return translated(S, TRANSPORT_MODES.filter(function(mode) { return mode.id !== "cloud" || hasCloud }),
+    "transport", ["name"])
 }
 
 // From this many cloud requests a day the panel warns that the limit is near,
@@ -145,60 +164,67 @@ function transportModes(hasCloud) {
 var CLOUD_WARN_REQUESTS = 1000
 var CLOUD_SAVING_MINUTES = 5
 
-function cloudWarning(usage) {
+function cloudWarning(S, usage) {
   if (!usage || !usage.near) return ""
   var left = Math.max(0, usage.limit - usage.used)
-  return left + " of " + usage.limit + " requests left today, so readings come every "
-    + CLOUD_SAVING_MINUTES + " min. Switch to Wi-Fi or Bluetooth to save them."
+  return S.t("cloud.warning", left, usage.limit, CLOUD_SAVING_MINUTES)
 }
 
 // What to do about a fault, matched on its name from the station's TSL, so
 // it also fits other models' names. Overload and temperature follow the
 // F3000 manual; the rest is common practice for power stations. First match
-// wins, so the specific rules come first.
+// wins, so the specific rules come first. The advice is fault.advice.<id>;
+// the fault's own name comes from the station, in English.
 var FAULT_ADVICE = [
-  [/fan/i, "Turn the station off and check nothing blocks the fan. Avoid heavy loads until it runs; contact Pecron support if it returns."],
-  [/short circuit/i, "Unplug everything from that output and check the device and its cable before turning it back on. If it returns with nothing plugged in, stop using the station and contact Pecron support."],
-  [/low temperature/i, "Move the station somewhere warmer; it works best at about 0–30 °C, and charging stops in the cold."],
-  [/overtemperature|over-temperature|overheat/i, "Keep the air vents clear and lower the load or charging until the station cools down."],
-  [/mains|charging board input|charge input/i, "Check the input: the grid or generator, or the voltage of the solar panels or car."],
-  [/overload|output overcurrent|discharge overcurrent/i, "Disconnect some devices; the alarm clears once the load is back to normal."],
-  [/undervoltage/i, "Charge the station. If it will not charge, contact Pecron support."],
-  [/overvoltage|overcurrent/i, "Turn the station off and let it rest. If it returns, contact Pecron support."]
+  [/fan/i, "fan"],
+  [/short circuit/i, "short"],
+  [/low temperature/i, "cold"],
+  [/overtemperature|over-temperature|overheat/i, "hot"],
+  [/mains|charging board input|charge input/i, "input"],
+  [/overload|output overcurrent|discharge overcurrent/i, "overload"],
+  [/undervoltage/i, "undervoltage"],
+  [/overvoltage|overcurrent/i, "overvoltage"]
 ]
 
-function faultAdvice(name) {
+function faultAdvice(S, name) {
   for (var i = 0; i < FAULT_ADVICE.length; i++) {
-    if (FAULT_ADVICE[i][0].test(name)) return FAULT_ADVICE[i][1]
+    if (FAULT_ADVICE[i][0].test(name)) return S.t("fault.advice." + FAULT_ADVICE[i][1])
   }
-  return "The station reports this fault."
+  return S.t("fault.advice.other")
 }
 
 // The station's settings the panel changes, as `pecron-bridge setting` takes
 // them: on/off ones, and ones picked from options, by index. The names are
-// from the F3000's TSL; see docs/telemetry-fields.md.
+// from the F3000's TSL; see docs/telemetry-fields.md. Their label, hint,
+// options and short name are setting.<code>.<field> in i18n/.
 var STATION_SETTINGS = [
-  { code: "eco_onoff_us", label: "ECO", hint: "quiet half-power charging, screen off in 1 min, off after 3 h idle" },
-  { code: "beep_voice_us", label: "Buzzer", hint: "beeps on button presses and alarms" },
-  { code: "false_touch_us", label: "Anti-misoperation", hint: "guards the buttons against stray presses" },
-  { code: "auto_light_flag_as", label: "Dim screen when idle", hint: "the station's own display" },
-  { code: "ac_charging_power_ios", label: "AC charging speed", hint: "of the full charging power",
-    options: ["20%", "40%", "60%", "80%", "100%"], short: "charging" },
-  { code: "key_light_us", label: "Key brightness", hint: "button backlight",
-    options: ["Off", "10%", "50%", "100%"], short: "keys" },
-  { code: "device_standy_times_as", label: "Turn off when idle after", hint: "the whole station",
-    options: ["30m", "2h", "6h", "24h", "7d"], short: "off after" },
-  { code: "screen_power_statistics_mode_us", label: "Screen shows", hint: "which energy counter",
-    options: ["PV in", "Grid in", "DC out", "AC out", "Battery"] }
+  { code: "eco_onoff_us" },
+  { code: "beep_voice_us" },
+  { code: "false_touch_us" },
+  { code: "auto_light_flag_as" },
+  { code: "ac_charging_power_ios", options: 5, short: true },
+  { code: "key_light_us", options: 4, short: true },
+  { code: "device_standy_times_as", options: 5, short: true },
+  { code: "screen_power_statistics_mode_us", options: 5 }
 ]
 
+function stationSettings(S) {
+  return STATION_SETTINGS.map(function(s) {
+    var fields = ["label", "hint"]
+    if (s.options) fields.push("options")
+    if (s.short) fields.push("short")
+    return translated(S, [s], "setting", fields)[0]
+  })
+}
+
 // The settings block's line while folded: the ones most worth a glance.
-function settingsSummary(value) {
+function settingsSummary(S, value) {
   var parts = []
   var eco = value("eco_onoff_us")
-  if (typeof eco === "boolean") parts.push("ECO " + (eco ? "on" : "off"))
-  for (var i = 0; i < STATION_SETTINGS.length; i++) {
-    var s = STATION_SETTINGS[i]
+  if (typeof eco === "boolean") parts.push(S.t(eco ? "setting.summary.ecoOn" : "setting.summary.ecoOff"))
+  var settings = stationSettings(S)
+  for (var i = 0; i < settings.length; i++) {
+    var s = settings[i]
     var v = value(s.code)
     if (s.short && typeof v === "number" && s.options[v] !== undefined) parts.push(s.short + " " + s.options[v])
   }
@@ -208,16 +234,16 @@ function settingsSummary(value) {
 // The station's own alarms for the banner: { title, text }, or null. A
 // fault names what is wrong and what to do; protection mode alone says the
 // station has stepped in, usually by cutting an output.
-function faultNotice(t) {
+function faultNotice(S, t) {
   var faults = t.faults || []
-  if (faults.length === 1) return { title: faults[0], text: faultAdvice(faults[0]) }
+  if (faults.length === 1) return { title: faults[0], text: faultAdvice(S, faults[0]) }
   if (faults.length > 1) return {
-    title: faults.length + " station faults",
-    text: faults.join(" · ") + ". " + faultAdvice(faults[0])
+    title: S.tn("fault.count", faults.length),
+    text: faults.join(" · ") + ". " + faultAdvice(S, faults[0])
   }
   if (t.protection === true) return {
-    title: "Protection mode",
-    text: "The station is protecting itself and may have cut its outputs."
+    title: S.t("fault.protection"),
+    text: S.t("fault.protectionText")
   }
   return null
 }
@@ -230,39 +256,37 @@ function cloudUsage(t) {
   return { used: t.cloud_requests, limit: t.cloud_limit, near: t.cloud_requests >= CLOUD_WARN_REQUESTS }
 }
 
-function transportModeHint(mode, hasBluetooth, hasCloud) {
-  if (mode === "wifi") return "Wi-Fi only"
-  if (mode === "bluetooth") return "Bluetooth only, within about 10 m"
-  if (mode === "cloud") return "The Pecron cloud only, from anywhere; readings a minute or so old"
-  var links = ["Wi-Fi first"]
-  if (hasBluetooth) links.push("then Bluetooth")
-  if (hasCloud) links.push("then the cloud")
-  if (links.length > 1) return links.join(", ")
-  return "Wi-Fi; Bluetooth is looked for when picked"
+// Each combination of links has a whole sentence, as languages order the
+// parts differently.
+function transportModeHint(S, mode, hasBluetooth, hasCloud) {
+  if (mode === "wifi" || mode === "bluetooth" || mode === "cloud") return S.t("transport." + mode + ".hint")
+  if (hasBluetooth && hasCloud) return S.t("transport.auto.hintAll")
+  if (hasBluetooth) return S.t("transport.auto.hintBluetooth")
+  if (hasCloud) return S.t("transport.auto.hintCloud")
+  return S.t("transport.auto.hint")
 }
 
-function transportInfo(transport) {
-  return TRANSPORTS[transport] || TRANSPORTS.wifi
+function transportId(transport) {
+  return TRANSPORTS[transport] ? transport : "wifi"
 }
 
 // Connection mark in the header: the transport of the latest reading, or a
 // crossed-out one while offline.
 function linkIcon(transport, online) {
   if (!online) return String.fromCodePoint(0xF05AA) // wifi-off
-  return String.fromCodePoint(transportInfo(transport).icon)
+  return String.fromCodePoint(TRANSPORTS[transportId(transport)].icon)
 }
 
-function linkTooltip(transport, online, updatedAt, now, usage) {
-  if (!online) return updatedAt ? "Not connected · last reading " + shortAge(updatedAt, now) : "Not connected"
-  var text = "Connected via " + transportInfo(transport).label + " · updated " + shortAge(updatedAt, now)
+function linkTooltip(S, transport, online, updatedAt, now, usage) {
+  if (!online) return updatedAt ? S.t("link.lastReading", shortAge(S, updatedAt, now)) : S.t("link.notConnected")
+  var text = S.t("link.via." + transportId(transport), shortAge(S, updatedAt, now))
   if (!usage) return text
-  return text + "\n" + usage.used + " of " + usage.limit + " cloud requests used today"
-    + (usage.near ? ", close to the limit" : "")
+  return text + "\n" + S.t(usage.near ? "link.cloudUsageNear" : "link.cloudUsage", usage.used, usage.limit)
 }
 
-function acDetail(t) {
-  var reading = unit(t.ac_out_v, "V") + " · " + unit(t.ac_out_hz, "Hz")
-  return isBypass(t) ? "bypass · " + reading : reading
+function acDetail(S, t) {
+  var reading = unit(S, t.ac_out_v, "V") + " · " + unit(S, t.ac_out_hz, "Hz")
+  return isBypass(t) ? S.t("output.bypassDetail", reading) : reading
 }
 
 // In UPS mode with the grid present the outlets run straight from the grid,
@@ -274,11 +298,15 @@ function isBypass(t) {
 
 // Mains standards the widget knows, with the band of normal voltage: the
 // nominal ±10 % for 230 V (EN 50160), and 110 V less 10 % up to 127 V for
-// North American and Japanese mains.
+// North American and Japanese mains. gridName() adds the unit.
 var GRIDS = [
-  { id: "230", name: "220–230 V", low: 207, high: 253 },
-  { id: "110", name: "110–120 V", low: 99, high: 127 }
+  { id: "230", range: "220–230", low: 207, high: 253 },
+  { id: "110", range: "110–120", low: 99, high: 127 }
 ]
+
+function gridName(S, grid) {
+  return grid.range + " " + unitLabel(S, "V")
+}
 var DEFAULT_GRID = "230"
 
 function gridSetting(value) {
@@ -301,11 +329,11 @@ function gridFault(t, gridId) {
   return ""
 }
 
-function bypassNotice(t, gridId) {
+function bypassNotice(S, t, gridId) {
   var fault = gridFault(t, gridId)
-  if (fault === "low") return "Low grid voltage: " + t.ac_out_v + " V on the outlets"
-  if (fault === "high") return "High grid voltage: " + t.ac_out_v + " V on the outlets"
-  return "Outlets run straight from the grid"
+  if (fault === "low") return S.t("output.gridLow", S.num(t.ac_out_v))
+  if (fault === "high") return S.t("output.gridHigh", S.num(t.ac_out_v))
+  return S.t("output.bypassNotice")
 }
 
 function isNumber(value) {
@@ -313,9 +341,9 @@ function isNumber(value) {
 }
 
 // Typographic minus, so negative numbers line up with positive ones.
-function signed(value) {
+function signed(S, value) {
   if (!isNumber(value)) return "—"
-  return value < 0 ? "−" + Math.abs(value) : String(value)
+  return value < 0 ? "−" + S.num(Math.abs(value)) : S.num(value)
 }
 
 function storedWh(t) {
@@ -326,13 +354,13 @@ function storedWh(t) {
 // The pack's capacity as measured in amp-hours, from the bridge's
 // measured_capacity: "≈ 2917 Wh · 95 %" once a run is done, else how far
 // the current run has got.
-function measuredCapacity(m) {
+function measuredCapacity(S, m) {
   if (!m) return "—"
   if (isNumber(m.ah)) {
-    var amount = isNumber(m.wh) ? "≈ " + m.wh + " Wh" : "≈ " + m.ah + " Ah"
-    return isNumber(m.percent) ? amount + " · " + m.percent + " %" : amount
+    var amount = isNumber(m.wh) ? "≈ " + unit(S, m.wh, "Wh") : "≈ " + unit(S, m.ah, "Ah")
+    return isNumber(m.percent) ? amount + " · " + S.num(m.percent) + " %" : amount
   }
-  return "measuring · " + (m.span || 0) + " of " + m.min_span + " %"
+  return S.t("battery.measuring", S.num(m.span || 0), S.num(m.min_span))
 }
 
 function usedWh(t) {
@@ -355,78 +383,92 @@ function lossW(t) {
 
 // The big TIME LEFT figure as number and unit pairs: 2d 19h, 1h 22m, 45m.
 // An estimate is rounded to its leading unit and marked: ~25d, ~7h.
-function durationParts(minutes, estimated) {
+function durationParts(S, minutes, estimated) {
   if (!isNumber(minutes) || minutes <= 0) return []
+  var d = S.t("duration.days"), h = S.t("duration.hours"), m = S.t("duration.minutes")
   if (estimated === true) {
-    if (minutes >= 1440) return [{ value: "~" + Math.round(minutes / 1440), unit: "d" }]
-    if (minutes >= 60) return [{ value: "~" + Math.round(minutes / 60), unit: "h" }]
-    return [{ value: "~" + minutes, unit: "m" }]
+    if (minutes >= 1440) return [{ value: "~" + Math.round(minutes / 1440), unit: d }]
+    if (minutes >= 60) return [{ value: "~" + Math.round(minutes / 60), unit: h }]
+    return [{ value: "~" + minutes, unit: m }]
   }
   var days = Math.floor(minutes / 1440)
   var hours = Math.floor((minutes % 1440) / 60)
   var mins = minutes % 60
-  if (days > 0) return [{ value: days, unit: "d" }, { value: hours, unit: "h" }]
-  if (hours > 0) return [{ value: hours, unit: "h" }, { value: mins, unit: "m" }]
-  return [{ value: mins, unit: "m" }]
+  if (days > 0) return [{ value: days, unit: d }, { value: hours, unit: h }]
+  if (hours > 0) return [{ value: hours, unit: h }, { value: mins, unit: m }]
+  return [{ value: mins, unit: m }]
 }
 
-function shortDuration(minutes, estimated) {
-  return durationParts(minutes, estimated).map(function(p) { return p.value + p.unit }).join("")
+// "1h22m" in English; duration.pair puts a space between the two parts in
+// languages whose units are longer than a letter. A catalog value cannot be
+// empty, as Translations takes "" for a missing string.
+function shortDuration(S, minutes, estimated) {
+  var parts = durationParts(S, minutes, estimated).map(function(p) { return p.value + p.unit })
+  return parts.length === 2 ? S.t("duration.pair", parts[0], parts[1]) : parts.join("")
 }
 
-function clock(minutes, now) {
+function clock(S, minutes, now) {
   if (!isNumber(minutes) || minutes <= 0) return "—"
   var at = new Date(now + minutes * 60000)
   var pad = function(n) { return (n < 10 ? "0" : "") + n }
   var time = pad(at.getHours()) + ":" + pad(at.getMinutes())
   // Past tomorrow a bare time is ambiguous, so name the weekday.
-  if (minutes >= 1440) return Qt.locale().dayName(at.getDay(), 1) + " " + time
+  if (minutes >= 1440) return Qt.locale(S.locale).dayName(at.getDay(), 1) + " " + time
   return time
 }
 
-function timeLabel(state) {
-  return state === "charging" ? "Time to full" : "Time left"
+function timeLabel(S, state) {
+  return S.t(state === "charging" ? "time.toFull" : "time.left")
 }
 
-function etaLabel(t, now) {
-  if (t.minutes_estimated === true) return "estimate from pack drain"
-  if (t.state === "charging") return "full ≈ " + clock(t.minutes, now)
-  if (t.state === "discharging") return "empty ≈ " + clock(t.minutes, now)
-  return "holding steady"
+function etaLabel(S, t, now) {
+  if (t.minutes_estimated === true) return S.t("time.estimate")
+  if (t.state === "charging") return S.t("time.fullAt", clock(S, t.minutes, now))
+  if (t.state === "discharging") return S.t("time.emptyAt", clock(S, t.minutes, now))
+  return S.t("time.steady")
 }
 
 // Layout B1's balance row: input + battery = output + losses, in W. The
 // battery counts what it gives, so it is negative while charging.
-function powerBalance(t) {
+function powerBalance(S, t) {
   return [
-    { label: "INPUT", w: t.input_w },
-    { label: "+ BATTERY", w: isNumber(t.battery_w) ? -t.battery_w : null },
-    { label: "= OUTPUT", w: t.output_w },
-    { label: "+ LOSSES", w: lossW(t) }
+    { label: S.t("balance.input"), w: t.input_w },
+    { label: S.t("balance.battery"), w: isNumber(t.battery_w) ? -t.battery_w : null },
+    { label: S.t("balance.output"), w: t.output_w },
+    { label: S.t("balance.losses"), w: lossW(t) }
   ]
 }
 
-function batteryFlow(t) {
+function batteryFlow(S, t) {
   if (!isNumber(t.battery_w)) return "—"
-  if (t.battery_w < 0) return signed(t.battery_w) + " W from battery"
-  if (t.battery_w > 0) return "+" + t.battery_w + " W into battery"
-  return "0 W battery"
+  if (t.battery_w < 0) return S.t("battery.fromBattery", signed(S, t.battery_w))
+  if (t.battery_w > 0) return S.t("battery.intoBattery", S.num(t.battery_w))
+  return S.t("battery.still")
 }
 
 // The panel layouts there are. A saved one not listed, such as an id from
-// before a layout was dropped, falls back to DEFAULT_LAYOUT.
+// before a layout was dropped, falls back to DEFAULT_LAYOUT. Names and
+// hints are layout.<id>.name and .hint.
 var LAYOUTS = [
-  { id: "a2", name: "Battery first", hint: "boxed" },
-  { id: "flow", name: "Flow", hint: "diagram" }
+  { id: "a2" },
+  { id: "flow" }
 ]
 
+function layouts(S) {
+  return translated(S, LAYOUTS, "layout", ["name", "hint"])
+}
+
 var BAR_ITEMS = [
-  { id: "soc", label: "Battery charge", hint: "percent" },
-  { id: "time", label: "Time to full / empty", hint: "to full while charging, else to empty" },
-  { id: "power", label: "Input / output power", hint: "what flows in or out now" },
-  { id: "energy", label: "Remaining energy", hint: "stored in battery" },
-  { id: "runtime", label: "Runtime at current load", hint: "even while on grid" }
+  { id: "soc" },
+  { id: "time" },
+  { id: "power" },
+  { id: "energy" },
+  { id: "runtime" }
 ]
+
+function barItems(S) {
+  return translated(S, BAR_ITEMS, "bar", ["label", "hint"])
+}
 
 var DEFAULT_LAYOUT = "a2"
 var DEFAULT_BAR_ITEMS = ["soc", "time"]
@@ -467,9 +509,13 @@ function knownIds(value, items, fallback) {
 // Blocks of the readings page that the settings can hide. The rest always
 // show. Saved as the hidden ones, so a block added later starts shown.
 var PANEL_BLOCKS = [
-  { id: "stats", label: "Stats", hint: "energy in and out, all time and this session" },
-  { id: "station_settings", label: "Station settings", hint: "ECO, charging speed, buzzer, screen and auto-off" }
+  { id: "stats" },
+  { id: "station_settings" }
 ]
+
+function panelBlocks(S) {
+  return translated(S, PANEL_BLOCKS, "block", ["label", "hint"])
+}
 
 function hiddenBlocks(value) {
   return knownIds(value, PANEL_BLOCKS, [])
@@ -482,30 +528,34 @@ function toggledIds(order, id) {
   return next
 }
 
-function power(w, unitName) {
+function power(S, w, unitName) {
   if (!isNumber(w)) return "—"
-  return unitName === "kW" ? (w / 1000).toFixed(2) + "kW" : w + "W"
+  return unitName === "kW" ? S.num(w / 1000, 2) + unitLabel(S, "kW") : S.num(w) + unitLabel(S, "W")
 }
 
-function energy(wh, unitName) {
+function energy(S, wh, unitName) {
   if (!isNumber(wh)) return "—"
-  return unitName === "kW" ? (wh / 1000).toFixed(2) + "kWh" : wh + "Wh"
+  return unitName === "kW" ? S.num(wh / 1000, 2) + unitLabel(S, "kWh") : S.num(wh) + unitLabel(S, "Wh")
 }
 
 // An energy counter from the station: Wh below 1 kWh, else kWh to the
 // station's own 10 Wh step.
-function energyAmount(wh) {
+function energyAmount(S, wh) {
   if (!isNumber(wh)) return "—"
-  return wh < 1000 ? wh + " Wh" : (wh / 1000).toFixed(2) + " kWh"
+  return wh < 1000 ? unit(S, wh, "Wh") : S.num(wh / 1000, 2) + " " + unitLabel(S, "kWh")
 }
 
 // Rows of the stats block, as the bridge's energy counters name them.
 var ENERGY_FLOWS = [
-  { id: "ac_in", label: "AC in" },
-  { id: "pv_in", label: "PV in" },
-  { id: "ac_out", label: "AC out" },
-  { id: "dc_out", label: "DC out" }
+  { id: "ac_in" },
+  { id: "pv_in" },
+  { id: "ac_out" },
+  { id: "dc_out" }
 ]
+
+function energyFlows(S) {
+  return translated(S, ENERGY_FLOWS, "stats", ["label"])
+}
 
 // Charged and delivered in one period of the counters, Wh, or null.
 function energyIn(counters) {
@@ -519,17 +569,17 @@ function energyOut(counters) {
 }
 
 // Full charges' worth of energy taken in: rough, as charging losses count.
-function chargeCycles(counters, capacityWh) {
+function chargeCycles(S, counters, capacityWh) {
   var charged = energyIn(counters)
   if (charged === null || !isNumber(capacityWh) || capacityWh <= 0) return "—"
-  return "≈ " + (charged / capacityWh).toFixed(1)
+  return "≈ " + S.num(charged / capacityWh, 1)
 }
 
 // The folded stats line: all-time totals.
-function statsSummary(energy) {
+function statsSummary(S, energy) {
   var total = energy ? energy.total : null
-  if (energyIn(total) === null && energyOut(total) === null) return "Shown once the station has been read"
-  return "In " + energyAmount(energyIn(total)) + " · out " + energyAmount(energyOut(total)) + ", all time"
+  if (energyIn(total) === null && energyOut(total) === null) return S.t("common.notReadYet")
+  return S.t("stats.summary", energyAmount(S, energyIn(total)), energyAmount(S, energyOut(total)))
 }
 
 // Minutes the stored energy lasts at the present output, ignoring any input.
@@ -541,7 +591,7 @@ function runtimeAtLoad(t) {
 
 // One bar value as { icon, text }: each value has its own icon in front, so
 // the values need no separators between them (design Bar1).
-function barPart(id, t, unitName) {
+function barPart(S, id, t, unitName) {
   var glyph = String.fromCodePoint
   if (id === "soc") return { icon: glyph(0xF140B), text: isNumber(t.soc) ? t.soc + "%" : "—" } // lightning-bolt
   if (id === "time") {
@@ -549,7 +599,7 @@ function barPart(id, t, unitName) {
     var charging = t.state === "charging"
     return {
       icon: glyph(charging ? 0xF17E1 : 0xF17DF), // battery-arrow-up/down-outline
-      text: shortDuration(t.minutes, t.minutes_estimated) || "—"
+      text: shortDuration(S, t.minutes, t.minutes_estimated) || "—"
     }
   }
   if (id === "power") {
@@ -557,28 +607,28 @@ function barPart(id, t, unitName) {
     var incoming = t.input_w > 0 && t.input_w >= (t.output_w || 0)
     return {
       icon: glyph(incoming ? 0xF005D : 0xF0045), // arrow-up/down
-      text: power(incoming ? t.input_w : t.output_w, unitName)
+      text: power(S, incoming ? t.input_w : t.output_w, unitName)
     }
   }
   // A car battery rather than a cell, so it doesn't read as the laptop's own.
-  if (id === "energy") return { icon: glyph(0xF010C), text: energy(storedWh(t), unitName) }
+  if (id === "energy") return { icon: glyph(0xF010C), text: energy(S, storedWh(t), unitName) }
   if (id === "runtime") {
     var minutes = runtimeAtLoad(t)
-    return { icon: glyph(0xF051B), text: minutes === null ? "—" : "~" + shortDuration(minutes) } // timer-outline
+    return { icon: glyph(0xF051B), text: minutes === null ? "—" : "~" + shortDuration(S, minutes) } // timer-outline
   }
   return { icon: "", text: "" }
 }
 
 // A bar value as one string, for the samples in settings.
-function barSample(id, t, unitName) {
-  var part = barPart(id, t, unitName)
+function barSample(S, id, t, unitName) {
+  var part = barPart(S, id, t, unitName)
   return part.icon ? part.icon + " " + part.text : part.text
 }
 
 // The bar's values, in the order they were added. Empty when none is
 // chosen, so the caller can fall back to the icon.
-function barParts(t, order, unitName) {
-  return order.map(function(id) { return barPart(id, t, unitName) })
+function barParts(S, t, order, unitName) {
+  return order.map(function(id) { return barPart(S, id, t, unitName) })
 }
 
 function stateArrow(state, online) {
@@ -591,11 +641,15 @@ function stateArrow(state, online) {
 // Cloud regions for sign-in, as pecron-monitor names them. Its own default is
 // North America.
 var REGIONS = [
-  { value: "na", label: "North America" },
-  { value: "eu", label: "Europe" },
-  { value: "cn", label: "China" }
+  { value: "na" },
+  { value: "eu" },
+  { value: "cn" }
 ]
 var DEFAULT_REGION = "na"
+
+function regions(S) {
+  return translated(S, REGIONS, "region", ["label"])
+}
 
 // The setup step after a list of stations comes back: straight to the IP
 // with one, a choice with several, the Device Key form with none.
@@ -606,10 +660,7 @@ function stepForDevices(devices) {
   return "key"
 }
 
-function setupBusyText(step) {
-  if (step === "login") return "Signing in…"
-  if (step === "find") return "Looking the Device Key up…"
-  if (step === "connect") return "Fetching the key and reaching the station…"
-  if (step === "search") return "Fetching the key and looking for the station on your network…"
-  return "Working…"
+function setupBusyText(S, step) {
+  if (step === "login" || step === "find" || step === "connect" || step === "search") return S.t("setup.busy." + step)
+  return S.t("setup.busy.other")
 }

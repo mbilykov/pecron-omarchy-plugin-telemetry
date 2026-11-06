@@ -10,7 +10,7 @@ Column {
   required property Theme theme
   required property var station
 
-  readonly property var faultNotice: Model.faultNotice(station.telemetry)
+  readonly property var faultNotice: Model.faultNotice(theme.strings, station.telemetry)
   readonly property var cloudUsage: Model.cloudUsage(station.telemetry)
 
   spacing: Style.space(14)
@@ -33,7 +33,7 @@ Column {
     width: notices.width
     theme: notices.theme
     level: "error"
-    notice: Model.errorNotice(notices.station.errorText)
+    notice: Model.errorNotice(notices.theme.strings, notices.station.errorText)
   }
 
   // The keyring holding the station's key is locked.
@@ -42,11 +42,11 @@ Column {
     width: notices.width
     theme: notices.theme
     icon: 0xF033E // lock
-    title: "Keyring locked"
-    text: notices.station.unlockBusy ? "Enter the keyring password in the prompt…"
+    title: notices.theme.strings.t("notice.keyringLocked")
+    text: notices.station.unlockBusy ? notices.theme.strings.t("notice.keyringPrompt")
       : notices.station.unlockError !== "" ? notices.station.unlockError
-      : "The station's key is in your keyring. Unlock it to reach the station."
-    actionText: "Unlock"
+      : notices.theme.strings.t("notice.keyringText")
+    actionText: notices.theme.strings.t("notice.unlock")
     actionEnabled: !notices.station.unlockBusy
     onActionClicked: notices.station.unlock()
   }
@@ -57,7 +57,7 @@ Column {
     width: notices.width
     theme: notices.theme
     level: "warning"
-    title: "Cloud quota running low"
-    text: Model.cloudWarning(notices.cloudUsage)
+    title: notices.theme.strings.t("notice.cloudLow")
+    text: Model.cloudWarning(notices.theme.strings, notices.cloudUsage)
   }
 }

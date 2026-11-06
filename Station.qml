@@ -10,6 +10,8 @@ Item {
 
   // Polls every pollSeconds, or every 15 s while the panel is open.
   property int pollSeconds: 30
+  // The widget's Strings, for the switches' state lines.
+  property var strings: null
   property bool opened: false
 
   // A single missed session is routine: the station refuses bursts of them.
@@ -23,7 +25,7 @@ Item {
   property double now: Date.now()
   property string errorText: ""
   // Set when the bridge could not read the station's key from the secret
-  // store: "locked", "unavailable" or "missing". See Model.STORE_LABELS.
+  // store: "locked", "unavailable" or "missing". See Model.STORE_ISSUES.
   property string storeIssue: ""
   // False once the bridge says no station is set up; the panel then shows
   // the setup page instead of readings.
@@ -108,13 +110,13 @@ Item {
     } else {
       // A locked keyring says nothing about the station itself.
       if (!result.store) station.failures += 1
-      station.errorText = result.error || "Bridge failed"
+      station.errorText = result.error || station.strings.t("notice.bridgeFailed")
     }
   }
 
   function handleAction(raw) {
     var result = applyResult(raw)
-    station.errorText = result.ok ? "" : (result.error || "Bridge failed")
+    station.errorText = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
     station.pendingOutput = ""
   }
 
@@ -136,7 +138,7 @@ Item {
   function handleForget(raw) {
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      station.errorText = result.error || "Bridge failed"
+      station.errorText = result.error || station.strings.t("notice.bridgeFailed")
       return
     }
     station.skipPoll = pollProc.running
@@ -173,7 +175,7 @@ Item {
     station.transportBusy = false
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      station.transportError = result.error || "Bridge failed"
+      station.transportError = result.error || station.strings.t("notice.bridgeFailed")
       return
     }
     station.telemetry = Object.assign({}, station.telemetry,
@@ -197,7 +199,7 @@ Item {
     station.unlockBusy = false
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      station.unlockError = result.error || "Bridge failed"
+      station.unlockError = result.error || station.strings.t("notice.bridgeFailed")
       return
     }
     station.storeIssue = ""
@@ -231,7 +233,7 @@ Item {
   function handleCloud(raw) {
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      station.cloudError = result.error || "Bridge failed"
+      station.cloudError = result.error || station.strings.t("notice.bridgeFailed")
       station.cloudBusy = false
       return
     }
@@ -245,7 +247,7 @@ Item {
   function handleIpMode(raw) {
     var result = Model.parseResult(raw)
     if (!result.ok) {
-      station.errorText = result.error || "Bridge failed"
+      station.errorText = result.error || station.strings.t("notice.bridgeFailed")
       return
     }
     station.telemetry = Object.assign({}, station.telemetry, { lan_ip_mode: result.lan_ip_mode })
@@ -265,17 +267,17 @@ Item {
   }
 
   function outputDetail(output) {
-    if (station.pendingOutput === output) return "Switching…"
-    if (!station.isOn(output)) return "Off"
-    return output === "ac" ? Model.acDetail(station.telemetry) : ""
+    if (station.pendingOutput === output) return station.strings.t("output.switching")
+    if (!station.isOn(output)) return station.strings.t("output.offRow")
+    return output === "ac" ? Model.acDetail(station.strings, station.telemetry) : ""
   }
 
   // Shown on the row while it waits for the second click.
   function confirmText(output) {
     var name = output.toUpperCase()
     return station.telemetry[output + "_out_w"] > 0
-      ? name + " is carrying a load. Click again to turn it off"
-      : "Click again to turn " + name + " off"
+      ? station.strings.t("output.confirmLoad", name)
+      : station.strings.t("output.confirm", name)
   }
 
   function requestToggle(output) {
@@ -349,7 +351,7 @@ Item {
 
   function handleSettings(raw) {
     var result = applyResult(raw)
-    station.errorText = result.ok ? "" : (result.error || "Bridge failed")
+    station.errorText = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
     station.sendingSettings = ({})
     if (Object.keys(station.queuedSettings).length > 0) settingsTimer.restart()
   }

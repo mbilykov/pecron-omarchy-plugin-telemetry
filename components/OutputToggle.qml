@@ -27,16 +27,17 @@ Rectangle {
 
   // The state line: the prompt while confirming, else what the output does.
   readonly property string detail: {
-    if (!station.online) return "Unavailable"
-    if (confirming) return station.confirmText(output) + " (" + station.confirmSecondsLeft + " sec)"
-    if (station.pendingOutput === output) return "Switching…"
-    if (!station.isOn(output)) return "off"
-    if (bypass) return Model.bypassNotice(telemetry, grid)
+    var S = theme.strings
+    if (!station.online) return S.t("common.unavailable")
+    if (confirming) return S.t("output.confirmSeconds", station.confirmText(output), station.confirmSecondsLeft)
+    if (station.pendingOutput === output) return S.t("output.switching")
+    if (!station.isOn(output)) return S.t("output.off")
+    if (bypass) return Model.bypassNotice(S, telemetry, grid)
     if (output === "ac") {
       var load = Model.loadPercent(telemetry)
-      return load === null ? "on" : "on · " + load + "% load"
+      return load === null ? S.t("output.on") : S.t("output.onLoad", load)
     }
-    return "on · " + Model.watts(telemetry.dc_out_w)
+    return S.t("output.onPower", Model.watts(S, telemetry.dc_out_w))
   }
 
   implicitHeight: Math.max(cardText.implicitHeight, cardSwitch.implicitHeight) + Style.space(24)
@@ -60,7 +61,7 @@ Rectangle {
     Text {
       width: parent.width
       textFormat: Text.PlainText
-      text: card.output.toUpperCase() + " output"
+      text: card.theme.strings.t("output.title", card.output.toUpperCase())
       color: card.fg
       font.family: card.theme.fontFamily
       font.pixelSize: Style.font.body

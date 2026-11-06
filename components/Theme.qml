@@ -9,6 +9,9 @@ QtObject {
   id: theme
 
   property color foreground: "white"
+  // The widget's Strings (Strings.qml), so every component that takes the
+  // theme can put its text in the user's language: theme.strings.t(key).
+  property var strings: null
   property string fontFamily: Style.font.family
 
   readonly property color faint: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.12)

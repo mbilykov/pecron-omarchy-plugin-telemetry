@@ -12,8 +12,8 @@ Box {
   readonly property var energy: station.telemetry.energy
 
   foldable: true
-  summary: Model.statsSummary(block.energy)
-  title: "STATS"
+  summary: Model.statsSummary(block.theme.strings, block.energy)
+  title: block.theme.strings.t("stats.title")
 
   // Folded again whenever the panel closes, so it opens on the summary.
   Connections {
@@ -25,7 +25,7 @@ Box {
     visible: block.expanded && !block.energy
     width: block.innerWidth
     textFormat: Text.PlainText
-    text: "Shown once the station has been read."
+    text: block.theme.strings.t("common.notReadYetLine")
     color: block.fg
     opacity: 0.6
     font.family: block.theme.fontFamily
@@ -46,22 +46,22 @@ Box {
       readonly property var counters: block.energy ? block.energy.total : null
       readonly property real innerWidth: width - rightPadding
 
-      Caption { theme: block.theme; text: "ALL TIME" }
+      Caption { theme: block.theme; text: block.theme.strings.t("stats.allTime") }
 
       Repeater {
-        model: Model.ENERGY_FLOWS
+        model: Model.energyFlows(block.theme.strings)
         InfoPair {
           required property var modelData
           theme: block.theme
           width: totalColumn.innerWidth
           label: modelData.label
-          value: Model.energyAmount(totalColumn.counters ? totalColumn.counters[modelData.id] : null)
+          value: Model.energyAmount(block.theme.strings, totalColumn.counters ? totalColumn.counters[modelData.id] : null)
         }
       }
 
-      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: "Total in"; value: Model.energyAmount(Model.energyIn(totalColumn.counters)) }
-      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: "Total out"; value: Model.energyAmount(Model.energyOut(totalColumn.counters)) }
-      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: "Full charges"; value: Model.chargeCycles(totalColumn.counters, block.station.telemetry.capacity_wh) }
+      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.totalIn"); value: Model.energyAmount(block.theme.strings, Model.energyIn(totalColumn.counters)) }
+      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.totalOut"); value: Model.energyAmount(block.theme.strings, Model.energyOut(totalColumn.counters)) }
+      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.fullCharges"); value: Model.chargeCycles(block.theme.strings, totalColumn.counters, block.station.telemetry.capacity_wh) }
     }
 
     Rectangle {
@@ -78,21 +78,21 @@ Box {
       readonly property var counters: block.energy ? block.energy.session : null
       readonly property real innerWidth: width - leftPadding
 
-      Caption { theme: block.theme; text: "SESSION" }
+      Caption { theme: block.theme; text: block.theme.strings.t("stats.session") }
 
       Repeater {
-        model: Model.ENERGY_FLOWS
+        model: Model.energyFlows(block.theme.strings)
         InfoPair {
           required property var modelData
           theme: block.theme
           width: sessionColumn.innerWidth
           label: modelData.label
-          value: Model.energyAmount(sessionColumn.counters ? sessionColumn.counters[modelData.id] : null)
+          value: Model.energyAmount(block.theme.strings, sessionColumn.counters ? sessionColumn.counters[modelData.id] : null)
         }
       }
 
-      InfoPair { theme: block.theme; width: sessionColumn.innerWidth; label: "Total in"; value: Model.energyAmount(Model.energyIn(sessionColumn.counters)) }
-      InfoPair { theme: block.theme; width: sessionColumn.innerWidth; label: "Total out"; value: Model.energyAmount(Model.energyOut(sessionColumn.counters)) }
+      InfoPair { theme: block.theme; width: sessionColumn.innerWidth; label: block.theme.strings.t("stats.totalIn"); value: Model.energyAmount(block.theme.strings, Model.energyIn(sessionColumn.counters)) }
+      InfoPair { theme: block.theme; width: sessionColumn.innerWidth; label: block.theme.strings.t("stats.totalOut"); value: Model.energyAmount(block.theme.strings, Model.energyOut(sessionColumn.counters)) }
     }
   }
 }

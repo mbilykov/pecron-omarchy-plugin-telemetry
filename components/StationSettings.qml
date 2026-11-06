@@ -14,9 +14,9 @@ Box {
   readonly property bool known: station.telemetry.settings !== undefined
 
   foldable: true
-  summary: block.station.settingPending ? "Changing…"
-    : Model.settingsSummary(function(code) { return block.station.settingValue(code) })
-  title: "STATION SETTINGS"
+  summary: block.station.settingPending ? block.theme.strings.t("common.changing")
+    : Model.settingsSummary(block.theme.strings, function(code) { return block.station.settingValue(code) })
+  title: block.theme.strings.t("setting.title")
 
   // Folded again whenever the panel closes, so it opens on the summary.
   Connections {
@@ -28,7 +28,7 @@ Box {
     visible: block.expanded && !block.known
     width: block.innerWidth
     textFormat: Text.PlainText
-    text: "Shown once the station has been read."
+    text: block.theme.strings.t("common.notReadYetLine")
     color: block.fg
     opacity: 0.6
     font.family: block.theme.fontFamily
@@ -36,7 +36,7 @@ Box {
   }
 
   Repeater {
-    model: block.expanded && block.known ? Model.STATION_SETTINGS : []
+    model: block.expanded && block.known ? Model.stationSettings(block.theme.strings) : []
 
     Item {
       id: setting
@@ -55,7 +55,7 @@ Box {
         width: parent.width
         theme: block.theme
         label: setting.modelData.label
-        hint: setting.pending ? "Changing…" : setting.modelData.hint
+        hint: setting.pending ? block.theme.strings.t("common.changing") : setting.modelData.hint
         wrapHint: true
         checked: setting.value === true
         onToggled: if (block.usable && typeof setting.value === "boolean")
@@ -83,7 +83,7 @@ Box {
           Text {
             anchors.baseline: parent.children[0].baseline
             textFormat: Text.PlainText
-            text: setting.pending ? "Changing…" : (setting.modelData.hint || "")
+            text: setting.pending ? block.theme.strings.t("common.changing") : (setting.modelData.hint || "")
             color: block.fg
             opacity: 0.6
             font.family: block.theme.fontFamily

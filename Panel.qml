@@ -31,8 +31,13 @@ Panel {
     }
   }
 
+  Strings {
+    id: widgetStrings
+  }
+
   Station {
     id: stationState
+    strings: widgetStrings
     opened: root.opened
     pollSeconds: widgetPrefs.pollSeconds
   }
@@ -46,6 +51,7 @@ Panel {
     id: widgetTheme
     foreground: root.bar.foreground
     fontFamily: root.bar.fontFamily
+    strings: widgetStrings
   }
 
   function onBarPressed(b) {
@@ -58,7 +64,7 @@ Panel {
     anchors.fill: parent
     visible: root.showText
     bar: root.bar
-    readonly property var parts: Model.barParts(stationState.telemetry, widgetPrefs.barItems, widgetPrefs.powerUnit)
+    readonly property var parts: Model.barParts(widgetStrings, stationState.telemetry, widgetPrefs.barItems, widgetPrefs.powerUnit)
     // The bar's icon size rather than body text, matching the laptop's own
     // battery indicator next to it.
     fontSize: Style.bar.iconFont

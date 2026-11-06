@@ -21,6 +21,8 @@ Column {
   signal revealRequested(Item item)
 
   readonly property var telemetry: station.telemetry
+  // The widget's Strings: tr.t(key) is text in the user's language.
+  readonly property var tr: theme.strings
   readonly property color fg: theme.foreground
   readonly property real dimmed: station.online ? 1 : 0.5
 
@@ -65,7 +67,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: Model.stateArrow(page.telemetry.state, page.station.online)
-          + Model.stateLabel(page.telemetry.state, page.station.online, page.station.storeIssue).toUpperCase()
+          + Model.stateLabel(page.tr, page.telemetry.state, page.station.online, page.station.storeIssue).toUpperCase()
         color: page.fg
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.caption
@@ -103,7 +105,7 @@ Column {
       bordered: true
       foreground: page.fg
       fontFamily: page.theme.fontFamily
-      tooltipText: "Settings"
+      tooltipText: page.tr.t("common.settings")
       onClicked: page.settingsRequested()
     }
   }
@@ -126,7 +128,7 @@ Column {
       anchors.bottom: parent.bottom
       spacing: Style.space(6)
 
-      Caption { theme: page.theme; text: "CHARGE" }
+      Caption { theme: page.theme; text: page.tr.t("battery.charge") }
 
       BigFigure {
         theme: page.theme
@@ -135,7 +137,7 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: Model.batteryFlow(page.telemetry)
+        text: Model.batteryFlow(page.tr, page.telemetry)
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
@@ -152,19 +154,19 @@ Column {
       Caption {
         theme: page.theme
         anchors.right: parent.right
-        text: Model.timeLabel(page.telemetry.state).toUpperCase()
+        text: Model.timeLabel(page.tr, page.telemetry.state).toUpperCase()
       }
 
       BigFigure {
         theme: page.theme
         anchors.right: parent.right
-        parts: Model.durationParts(page.telemetry.minutes, page.telemetry.minutes_estimated)
+        parts: Model.durationParts(page.tr, page.telemetry.minutes, page.telemetry.minutes_estimated)
       }
 
       Text {
         anchors.right: parent.right
         textFormat: Text.PlainText
-        text: Model.etaLabel(page.telemetry, page.station.now)
+        text: Model.etaLabel(page.tr, page.telemetry, page.station.now)
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
@@ -196,7 +198,7 @@ Column {
 
   Box {
     theme: page.theme
-    title: "BATTERY"
+    title: page.tr.t("battery.title")
     width: parent.width
     opacity: page.dimmed
 
@@ -214,7 +216,7 @@ Column {
           Text {
             id: storedText
             textFormat: Text.PlainText
-            text: Model.storedWh(page.telemetry) === null ? "—" : String(Model.storedWh(page.telemetry))
+            text: Model.storedWh(page.telemetry) === null ? "—" : page.tr.num(Model.storedWh(page.telemetry))
             color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: page.theme.boxFigureSize
@@ -224,7 +226,7 @@ Column {
           Text {
             anchors.baseline: storedText.baseline
             textFormat: Text.PlainText
-            text: "/ " + Model.unit(page.telemetry.capacity_wh, "Wh")
+            text: "/ " + Model.unit(page.tr, page.telemetry.capacity_wh, "Wh")
             color: page.fg
             opacity: 0.6
             font.family: page.theme.fontFamily
@@ -235,9 +237,9 @@ Column {
         Column {
           width: parent.width - parent.rightPadding
           spacing: Style.space(6)
-          InfoPair { theme: page.theme; label: "Capacity"; value: Model.unit(page.telemetry.capacity_wh, "Wh") }
-          InfoPair { theme: page.theme; label: "Used"; value: Model.unit(Model.usedWh(page.telemetry), "Wh") }
-          InfoPair { theme: page.theme; label: "Power"; value: Model.signed(page.telemetry.battery_w) + " W" }
+          InfoPair { theme: page.theme; label: page.tr.t("battery.capacity"); value: Model.unit(page.tr, page.telemetry.capacity_wh, "Wh") }
+          InfoPair { theme: page.theme; label: page.tr.t("battery.used"); value: Model.unit(page.tr, Model.usedWh(page.telemetry), "Wh") }
+          InfoPair { theme: page.theme; label: page.tr.t("battery.power"); value: Model.signed(page.tr, page.telemetry.battery_w) + " " + Model.unitLabel(page.tr, "W") }
         }
       }
 
@@ -255,9 +257,9 @@ Column {
         leftPadding: Style.space(12)
         spacing: Style.space(6)
         anchors.bottom: parent.bottom
-        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: "Voltage"; value: Model.unit(page.telemetry.voltage, "V") }
-        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: "Current"; value: Model.unit(page.telemetry.current, "A") }
-        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: "Temp"; value: Model.unit(page.telemetry.temperature, "°C") }
+        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.voltage"); value: Model.unit(page.tr, page.telemetry.voltage, "V") }
+        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.current"); value: Model.unit(page.tr, page.telemetry.current, "A") }
+        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.temp"); value: Model.unit(page.tr, page.telemetry.temperature, "°C") }
       }
     }
 
@@ -265,8 +267,8 @@ Column {
     // discharge; see track_capacity in pecron-bridge.
     InfoPair {
       theme: page.theme
-      label: "Real capacity"
-      value: Model.measuredCapacity(page.telemetry.measured_capacity)
+      label: page.tr.t("battery.realCapacity")
+      value: Model.measuredCapacity(page.tr, page.telemetry.measured_capacity)
     }
 
     Repeater {
@@ -276,8 +278,8 @@ Column {
         required property var modelData
         required property int index
         theme: page.theme
-        label: "Pack " + (index + 1)
-        value: Model.unit(modelData.soc, "%") + " · " + Model.unit(modelData.voltage, "V")
+        label: page.tr.t("battery.pack", index + 1)
+        value: Model.unit(page.tr, modelData.soc, "%") + " · " + Model.unit(page.tr, modelData.voltage, "V")
       }
     }
   }
@@ -290,24 +292,24 @@ Column {
     Box {
       id: inputBox
       theme: page.theme
-      title: "INPUT"
+      title: page.tr.t("io.input")
       width: (parent.width - parent.spacing) / 2
       height: Math.max(inputBox.implicitHeight, outputBox.implicitHeight)
-      BoxFigure { theme: page.theme; text: Model.watts(page.telemetry.input_w); dim: !(page.telemetry.input_w > 0) }
-      InfoPair { theme: page.theme; label: "AC"; value: Model.watts(page.telemetry.ac_in_w) }
-      InfoPair { theme: page.theme; label: "PV"; value: Model.watts(page.telemetry.dc_in_w) }
+      BoxFigure { theme: page.theme; text: Model.watts(page.tr, page.telemetry.input_w); dim: !(page.telemetry.input_w > 0) }
+      InfoPair { theme: page.theme; label: "AC"; value: Model.watts(page.tr, page.telemetry.ac_in_w) }
+      InfoPair { theme: page.theme; label: "PV"; value: Model.watts(page.tr, page.telemetry.dc_in_w) }
     }
 
     Box {
       id: outputBox
       theme: page.theme
-      title: "OUTPUT"
+      title: page.tr.t("io.output")
       width: (parent.width - parent.spacing) / 2
       height: inputBox.height
-      BoxFigure { theme: page.theme; text: Model.watts(page.telemetry.output_w); dim: !(page.telemetry.output_w > 0) }
-      InfoPair { theme: page.theme; label: "Load"; value: Model.unit(Model.loadPercent(page.telemetry), "%") }
-      InfoPair { theme: page.theme; label: "Rated"; value: Model.watts(page.telemetry.rated_w) }
-      InfoPair { theme: page.theme; label: "Loss"; value: Model.watts(Model.lossW(page.telemetry)) }
+      BoxFigure { theme: page.theme; text: Model.watts(page.tr, page.telemetry.output_w); dim: !(page.telemetry.output_w > 0) }
+      InfoPair { theme: page.theme; label: page.tr.t("io.load"); value: Model.unit(page.tr, Model.loadPercent(page.telemetry), "%") }
+      InfoPair { theme: page.theme; label: page.tr.t("io.rated"); value: Model.watts(page.tr, page.telemetry.rated_w) }
+      InfoPair { theme: page.theme; label: page.tr.t("io.loss"); value: Model.watts(page.tr, Model.lossW(page.telemetry)) }
     }
   }
 
@@ -315,7 +317,7 @@ Column {
     width: parent.width
     spacing: Style.space(6)
 
-    Caption { theme: page.theme; text: "OUTPUTS" }
+    Caption { theme: page.theme; text: page.tr.t("output.outputs") }
 
     Repeater {
       model: page.station.outputs

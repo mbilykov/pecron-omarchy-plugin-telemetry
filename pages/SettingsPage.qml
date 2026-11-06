@@ -15,6 +15,8 @@ Column {
 
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
+  // The widget's Strings: tr.t(key) is text in the user's language.
+  readonly property var tr: theme.strings
   // Disconnecting takes a second click within confirmSeconds.
   property bool confirmForget: false
   readonly property int confirmSeconds: 5
@@ -53,7 +55,7 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: "Settings"
+        text: page.tr.t("common.settings")
         color: page.fg
         font.family: page.theme.fontFamily
         font.pixelSize: Style.font.title
@@ -71,14 +73,14 @@ Column {
       bordered: true
       foreground: page.fg
       fontFamily: page.theme.fontFamily
-      tooltipText: "Back"
+      tooltipText: page.tr.t("common.back")
       onClicked: page.backRequested()
     }
   }
 
   Box {
     theme: page.theme
-    title: "LAYOUT"
+    title: page.tr.t("prefs.layout")
     width: parent.width
 
     Grid {
@@ -88,7 +90,7 @@ Column {
       spacing: Style.space(6)
 
       Repeater {
-        model: Model.LAYOUTS
+        model: Model.layouts(page.tr)
 
         Choice {
           required property var modelData
@@ -105,7 +107,7 @@ Column {
 
   Box {
     theme: page.theme
-    title: "POWER UNITS"
+    title: page.tr.t("prefs.powerUnits")
     width: parent.width
 
     Item {
@@ -116,8 +118,8 @@ Column {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: "e.g. " + Model.power(page.telemetry.output_w, page.prefs.powerUnit)
-          + " · " + Model.energy(Model.storedWh(page.telemetry), page.prefs.powerUnit)
+        text: page.tr.t("prefs.example", Model.power(page.tr, page.telemetry.output_w, page.prefs.powerUnit),
+          Model.energy(page.tr, Model.storedWh(page.telemetry), page.prefs.powerUnit))
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
@@ -135,7 +137,7 @@ Column {
             required property string modelData
             theme: page.theme
             width: Style.space(64)
-            name: modelData
+            name: Model.unitLabel(page.tr, modelData)
             centered: true
             selected: page.prefs.powerUnit === modelData
             onPicked: page.prefs.save({ powerUnit: modelData })
@@ -147,7 +149,7 @@ Column {
 
   Box {
     theme: page.theme
-    title: "GRID"
+    title: page.tr.t("prefs.grid")
     width: parent.width
 
     Item {
@@ -161,7 +163,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         readonly property var limits: Model.gridLimits(page.prefs.grid)
-        text: "normal " + limits.low + "–" + limits.high + " V"
+        text: page.tr.t("prefs.gridNormal", limits.low, limits.high)
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
@@ -180,7 +182,7 @@ Column {
             required property var modelData
             theme: page.theme
             width: Style.space(96)
-            name: modelData.name
+            name: Model.gridName(page.tr, modelData)
             centered: true
             selected: page.prefs.grid === modelData.id
             onPicked: page.prefs.save({ gridVoltage: modelData.id })
@@ -192,11 +194,11 @@ Column {
 
   Box {
     theme: page.theme
-    title: "STATUS BAR"
+    title: page.tr.t("prefs.statusBar")
     width: parent.width
 
     Repeater {
-      model: Model.BAR_ITEMS
+      model: Model.barItems(page.tr)
 
       CheckRow {
         required property var modelData
@@ -205,7 +207,7 @@ Column {
         width: parent.width
         label: modelData.label
         hint: modelData.hint
-        sample: Model.barSample(modelData.id, page.telemetry, page.prefs.powerUnit)
+        sample: Model.barSample(page.tr, modelData.id, page.telemetry, page.prefs.powerUnit)
         checked: page.prefs.barItems.indexOf(modelData.id) >= 0
         last: index === Model.BAR_ITEMS.length - 1
         onToggled: page.prefs.toggleBarItem(modelData.id)
@@ -215,11 +217,11 @@ Column {
 
   Box {
     theme: page.theme
-    title: "PANEL BLOCKS"
+    title: page.tr.t("prefs.panelBlocks")
     width: parent.width
 
     Repeater {
-      model: Model.PANEL_BLOCKS
+      model: Model.panelBlocks(page.tr)
 
       CheckRow {
         required property var modelData
@@ -237,7 +239,7 @@ Column {
 
   Box {
     theme: page.theme
-    title: "STATION"
+    title: page.tr.t("prefs.station")
     width: parent.width
 
     Column {
@@ -246,12 +248,12 @@ Column {
 
       Row {
         id: transportRow
-        readonly property int count: Model.transportModes(page.hasCloud).length
+        readonly property int count: Model.transportModes(page.tr, page.hasCloud).length
         width: parent.width
         spacing: Style.space(6)
 
         Repeater {
-          model: Model.transportModes(page.hasCloud)
+          model: Model.transportModes(page.tr, page.hasCloud)
 
           Choice {
             required property var modelData
@@ -271,14 +273,14 @@ Column {
         width: parent.width
         theme: page.theme
         level: "error"
-        notice: Model.errorNotice(page.station.transportError)
+        notice: Model.errorNotice(page.tr, page.station.transportError)
       }
 
       Text {
         width: parent.width
         textFormat: Text.PlainText
-        text: page.station.transportBusy ? "Looking for it over Bluetooth…"
-          : Model.transportModeHint(page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true, page.hasCloud)
+        text: page.station.transportBusy ? page.tr.t("prefs.lookingBluetooth")
+          : Model.transportModeHint(page.tr, page.telemetry.transport_mode || "auto", page.telemetry.bluetooth === true, page.hasCloud)
         color: page.fg
         opacity: 0.6
         font.family: page.theme.fontFamily
@@ -290,10 +292,10 @@ Column {
     CheckRow {
       theme: page.theme
       width: parent.width
-      label: "Use the Pecron cloud"
-      hint: page.station.cloudBusy && !page.cloudFormOpen ? "signing out…"
-        : page.hasCloud ? "when nothing nearby answers; your account is kept encrypted on this computer"
-        : "reach it from anywhere; needs your Pecron account"
+      label: page.tr.t("prefs.useCloud")
+      hint: page.station.cloudBusy && !page.cloudFormOpen ? page.tr.t("prefs.signingOut")
+        : page.hasCloud ? page.tr.t("prefs.cloudOn")
+        : page.tr.t("prefs.cloudOff")
       checked: page.hasCloud || page.cloudFormOpen
       onToggled: {
         if (page.station.cloudBusy) return
@@ -317,7 +319,7 @@ Column {
         id: cloudEmail
         width: parent.width
         foreground: page.fg
-        placeholderText: "Email"
+        placeholderText: page.tr.t("common.email")
         inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
         enabled: !page.station.cloudBusy
         onAccepted: cloudPassword.forceActiveFocus()
@@ -328,7 +330,7 @@ Column {
         width: parent.width
         foreground: page.fg
         password: true
-        placeholderText: "Password"
+        placeholderText: page.tr.t("common.password")
         enabled: !page.station.cloudBusy
         onAccepted: page.signInCloud()
       }
@@ -343,8 +345,8 @@ Column {
           anchors.rightMargin: Style.space(10)
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
-          text: page.station.cloudBusy ? "Signing in…"
-            : "Region " + (page.telemetry.region || "").toUpperCase() + ", as when the station was connected"
+          text: page.station.cloudBusy ? page.tr.t("common.signingIn")
+            : page.tr.t("prefs.region", (page.telemetry.region || "").toUpperCase())
           color: page.fg
           opacity: 0.6
           font.family: page.theme.fontFamily
@@ -359,7 +361,7 @@ Column {
           spacing: Style.space(8)
 
           Button {
-            text: "Cancel"
+            text: page.tr.t("common.cancel")
             bordered: true
             foreground: page.fg
             fontFamily: page.theme.fontFamily
@@ -368,7 +370,7 @@ Column {
           }
 
           Button {
-            text: "Sign in"
+            text: page.tr.t("common.signIn")
             bordered: true
             foreground: page.fg
             fontFamily: page.theme.fontFamily
@@ -385,14 +387,14 @@ Column {
       width: parent.width
       theme: page.theme
       level: "error"
-      notice: Model.errorNotice(page.station.cloudError)
+      notice: Model.errorNotice(page.tr, page.station.cloudError)
     }
 
     CheckRow {
       theme: page.theme
       width: parent.width
-      label: "Find it when its IP changes"
-      hint: "home network only, and seldom while the station is off"
+      label: page.tr.t("prefs.findIp")
+      hint: page.tr.t("prefs.findIpHint")
       checked: page.telemetry.lan_ip_mode !== "fixed"
       onToggled: page.station.setIpMode(checked ? "fixed" : "auto")
     }
@@ -408,8 +410,9 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: page.confirmForget
-          ? "Removes its key and settings. Click again"
-          : (page.telemetry.name || "Pecron") + (page.telemetry.lan_ip ? " at " + page.telemetry.lan_ip : " on the local network")
+          ? page.tr.t("prefs.forgetConfirm")
+          : page.telemetry.lan_ip ? page.tr.t("prefs.stationAt", page.telemetry.name || "Pecron", page.telemetry.lan_ip)
+          : page.tr.t("prefs.stationLocal", page.telemetry.name || "Pecron")
         color: page.confirmForget ? page.theme.warning : page.fg
         opacity: page.confirmForget ? 1 : 0.6
         font.family: page.theme.fontFamily
@@ -421,7 +424,7 @@ Column {
         id: forgetButton
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        text: page.confirmForget ? "Disconnect" : "Disconnect station"
+        text: page.confirmForget ? page.tr.t("prefs.disconnect") : page.tr.t("prefs.disconnectStation")
         bordered: true
         foreground: page.confirmForget ? page.theme.warning : page.fg
         fontFamily: page.theme.fontFamily
@@ -449,7 +452,7 @@ Column {
   function signInCloud() {
     if (page.station.cloudBusy) return
     if (cloudEmail.text.trim() === "" || cloudPassword.text === "") {
-      page.station.cloudError = "Enter the email and password of your Pecron account"
+      page.station.cloudError = page.tr.t("prefs.cloudMissing")
       return
     }
     page.station.enableCloud(cloudEmail.text.trim(), cloudPassword.text)

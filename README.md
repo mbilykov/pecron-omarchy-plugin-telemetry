@@ -255,7 +255,20 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `Preferences.qml` | The widget's settings, read from and saved to `shell.json` |
 | `Model.js` | Formatting and computed values, with no QML |
 | `pages/` | The readings pages (`Readings.qml` for layout A2, `FlowReadings.qml` for B1), the settings page and the setup page |
-| `components/` | Building blocks shared by the pages, and `Theme.qml` with their colors and sizes |
+| `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
+| `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
+
+### Translations
+
+The widget follows the language picked under Setup > Language, without a
+shell restart. Its text lives in `i18n/<code>.json`, one file per Omarchy
+language code (`$OMARCHY_PATH/default/i18n/locales.json` lists them). A
+string missing from a language falls back to English, so a new language can
+start with a few strings. Keep `%1`, `%2` in place, and give a counted
+string the plural forms its language uses, as `fault.count` does in
+`uk.json`. Electrical units are `unit.*` keys (Вт, кВт·год in Ukrainian);
+brand names stay as they are. The bridge's own error messages stay in
+English.
 
 ## Vendored code
 
