@@ -150,14 +150,17 @@ health, cycle count or full-charge capacity. The bridge (`track_capacity`)
 adds up the pack current over time between changes of the charge percent,
 so the station's whole-point steps cost nothing. A run ends when the
 percent turns back, or when two readings are more than 330 s apart, as when
-the computer sleeps. A run of at least 20 points gives capacity = amp-hours
-/ span; one outside 50–110 % of the rating is dropped as a counting error.
-The panel shows the median of the last 5, in Wh at the model's nominal
-voltage (51.2 V for the F3000LFP), with the share of the rating. The runs
-live in `~/.local/state/pecron/capacity.json`. The station's percent comes
-from its own count, so a measurement differs from the rating only once the
-station has corrected the percent at full or at empty: full charges to the
-cutoff and deep discharges are what show wear.
+the computer sleeps. Only changes between 5 and 95 % count: at the cutoff
+the station corrects its own count and the percent jumps with no charge
+behind it, since an LFP pack's flat voltage leaves it unsure until then. A
+new F3000LFP charged 71 → 100 % this way measured 81 % of its rating. A run
+of at least 20 points gives capacity = amp-hours / span; one outside
+70–110 % of the rating is dropped as a counting error. The panel shows the
+median of the last 5, in Wh at the model's nominal voltage (51.2 V for the
+F3000LFP), with the share of the rating. The runs live in
+`~/.local/state/pecron/capacity.json`. The open run's readings go to
+`capacity-run.jsonl` beside it, which becomes `capacity-last-run.jsonl`, with
+the outcome, when the run ends.
 
 **Still to confirm on the F3000:**
 
