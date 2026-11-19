@@ -299,8 +299,7 @@ function linkTooltip(S, transport, online, updatedAt, now, usage, error) {
 }
 
 function acDetail(S, t) {
-  var reading = unit(S, t.ac_out_v, "V") + " · " + unit(S, t.ac_out_hz, "Hz")
-  return isBypass(t) ? S.t("output.bypassDetail", reading) : reading
+  return unit(S, t.ac_out_v, "V") + " · " + unit(S, t.ac_out_hz, "Hz")
 }
 
 // In UPS mode with the grid present the outlets run straight from the grid,

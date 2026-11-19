@@ -25,6 +25,11 @@ BorderSurface {
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
   readonly property bool idle: station.pendingOutput === "" && !confirming
+  // A live output wears a tint so it reads as on at a glance: green as the
+  // bar shows charging, or cyan in bypass, where the grid feeds the outlets.
+  readonly property bool active: station.online && station.isOn(output) && idle
+    && station.pendingOutput !== output
+  readonly property color tint: bypass ? theme.passThrough : theme.positive
   readonly property bool showLoad: output === "ac" && station.isOn("ac") && idle && !bypass
     && Model.loadPercent(telemetry) !== null
 
@@ -35,7 +40,9 @@ BorderSurface {
     + Style.space(20)
   radius: Style.cornerRadius
   opacity: station.online ? 1 : 0.5
-  color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12) : Style.controlFill(false, hot, fg, Commons.Color.accent)
+  color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12)
+    : active ? Qt.rgba(tint.r, tint.g, tint.b, hot ? 0.16 : 0.09)
+    : Style.controlFill(false, hot, fg, Commons.Color.accent)
   borderSpec: Border.controlSpec(hot ? "hover-cursor" : "normal", fg, Commons.Color.accent)
 
   Behavior on color { ColorAnimation { duration: 100 } }
@@ -57,7 +64,7 @@ BorderSurface {
         id: rowLabel
         textFormat: Text.PlainText
         text: row.output.toUpperCase()
-        color: row.fg
+        color: row.active ? row.tint : row.fg
         font.family: row.theme.fontFamily
         font.pixelSize: Style.font.title
         font.bold: true
@@ -74,6 +81,29 @@ BorderSurface {
         font.family: row.theme.fontFamily
         font.pixelSize: Style.font.title
         font.bold: true
+      }
+
+      // Bypass gets its own badge, so it does not read as a plain detail.
+      Rectangle {
+        visible: row.bypass && row.station.online
+        anchors.verticalCenter: rowLabel.verticalCenter
+        width: badgeText.implicitWidth + Style.space(12)
+        height: badgeText.implicitHeight + Style.space(4)
+        radius: Style.cornerRadius > 0 ? height / 2 : 0
+        color: Qt.rgba(row.tint.r, row.tint.g, row.tint.b, 0.2)
+        border.width: 1
+        border.color: row.tint
+
+        Text {
+          id: badgeText
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: String.fromCodePoint(0xF06A5) + " " + row.theme.strings.t("output.bypass").toUpperCase() // power-plug
+          color: row.tint
+          font.family: row.theme.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
       }
 
       Text {
@@ -110,8 +140,8 @@ BorderSurface {
       textFormat: Text.PlainText
       text: (row.gridFault ? String.fromCodePoint(0xF0026) + "  " : "") // alert
         + Model.bypassNotice(row.theme.strings, row.telemetry, row.grid)
-      color: row.gridFault ? row.warning : row.fg
-      opacity: row.gridFault ? 1 : 0.6
+      color: row.gridFault ? row.warning : row.tint
+      opacity: row.gridFault ? 1 : 0.85
       font.family: row.theme.fontFamily
       font.pixelSize: Style.font.bodySmall
       font.bold: row.gridFault
@@ -157,7 +187,19 @@ BorderSurface {
     checked: row.station.isOn(row.output)
     busy: row.station.pendingOutput === row.output
     foreground: row.fg
+    accent: row.active ? row.tint : Commons.Color.accent
     interactive: false
+  }
+
+  // The tinted edge of a live output; under the cursor the shell's own
+  // hover border shows instead.
+  Rectangle {
+    anchors.fill: parent
+    visible: row.active && !row.hot
+    color: "transparent"
+    radius: row.radius
+    border.width: 1
+    border.color: Qt.rgba(row.tint.r, row.tint.g, row.tint.b, 0.7)
   }
 
   Rectangle {

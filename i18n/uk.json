@@ -98,7 +98,6 @@
   "setting.screen_power_statistics_mode_us.hint": "який лічильник енергії",
   "setting.screen_power_statistics_mode_us.options": "Вхід PV|Вхід мережі|Вихід DC|Вихід AC|Батарея",
 
-  "output.bypassDetail": "байпас · %1",
   "output.bypass": "байпас",
   "output.bypassNotice": "Розетки живляться напряму від мережі",
   "output.gridLow": "Низька напруга мережі: %1 В на розетках",

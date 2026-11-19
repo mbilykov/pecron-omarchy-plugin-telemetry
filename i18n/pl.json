@@ -98,7 +98,6 @@
   "setting.screen_power_statistics_mode_us.hint": "który licznik energii",
   "setting.screen_power_statistics_mode_us.options": "Wejście PV|Wejście sieci|Wyjście DC|Wyjście AC|Akumulator",
 
-  "output.bypassDetail": "bypass · %1",
   "output.bypass": "bypass",
   "output.bypassNotice": "Gniazda są zasilane bezpośrednio z sieci",
   "output.gridLow": "Niskie napięcie sieci: %1 V na gniazdach",

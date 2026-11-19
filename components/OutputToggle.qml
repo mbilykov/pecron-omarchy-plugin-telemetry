@@ -23,6 +23,10 @@ Rectangle {
   readonly property color warning: theme.warning
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
+  readonly property bool active: station.online && station.isOn(output) && !confirming
+    && station.pendingOutput !== output
+  // Green when live, cyan in bypass, as in OutputRow.
+  readonly property color tint: bypass ? theme.passThrough : theme.positive
   readonly property bool alert: confirming || (gridFault && station.pendingOutput === "")
 
   // The state line: the prompt while confirming, else what the output does.
@@ -43,9 +47,11 @@ Rectangle {
   implicitHeight: Math.max(cardText.implicitHeight, cardSwitch.implicitHeight) + Style.space(24)
   opacity: station.online ? 1 : 0.5
   color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12)
+    : active ? Qt.rgba(tint.r, tint.g, tint.b, hot ? 0.16 : 0.09)
     : Qt.rgba(fg.r, fg.g, fg.b, hot ? 0.08 : 0.04)
   border.width: confirming ? Math.max(1, Style.space(2)) : 1
-  border.color: confirming ? warning : hot ? Commons.Color.accent : theme.border
+  border.color: confirming ? warning : hot ? Commons.Color.accent
+    : active ? Qt.rgba(tint.r, tint.g, tint.b, 0.7) : theme.border
 
   Behavior on color { ColorAnimation { duration: 100 } }
 
@@ -62,7 +68,7 @@ Rectangle {
       width: parent.width
       textFormat: Text.PlainText
       text: card.theme.strings.t("output.title", card.output.toUpperCase())
-      color: card.fg
+      color: card.active ? card.tint : card.fg
       font.family: card.theme.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -73,8 +79,8 @@ Rectangle {
       width: parent.width
       textFormat: Text.PlainText
       text: (card.alert ? String.fromCodePoint(0xF0026) + "  " : "") + card.detail // alert
-      color: card.alert ? card.warning : card.fg
-      opacity: card.alert ? 1 : 0.6
+      color: card.alert ? card.warning : card.bypass && card.active ? card.tint : card.fg
+      opacity: card.alert ? 1 : card.bypass && card.active ? 0.85 : 0.6
       font.family: card.theme.fontFamily
       font.pixelSize: Style.font.caption
       font.bold: card.alert
@@ -90,6 +96,7 @@ Rectangle {
     checked: card.station.isOn(card.output)
     busy: card.station.pendingOutput === card.output
     foreground: card.fg
+    accent: card.active ? card.tint : Commons.Color.accent
     interactive: false
   }
 

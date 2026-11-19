@@ -34,6 +34,11 @@ QtObject {
   // Green for a station charging, in the bar: the theme's green.
   readonly property color positive: themeColor(paletteFile.text(), "green") || "#8fbf6f"
 
+  // Cyan for AC outlets in bypass, running straight from the grid: the
+  // theme's cyan, then its blue, so it stays apart from charging's green.
+  readonly property color passThrough: themeColor(paletteFile.text(), "cyan")
+    || themeColor(paletteFile.text(), "blue") || "#6fb7cf"
+
   // The bar's own red, as other widgets show trouble in it: the bar's
   // active colour, which is the theme's red unless its shell.toml says else.
   readonly property color urgent: Commons.Color.bar.active

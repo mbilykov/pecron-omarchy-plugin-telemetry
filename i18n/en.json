@@ -101,7 +101,6 @@
   "setting.screen_power_statistics_mode_us.hint": "which energy counter",
   "setting.screen_power_statistics_mode_us.options": "PV in|Grid in|DC out|AC out|Battery",
 
-  "output.bypassDetail": "bypass · %1",
   "output.bypass": "bypass",
   "output.bypassNotice": "Outlets run straight from the grid",
   "output.gridLow": "Low grid voltage: %1 V on the outlets",

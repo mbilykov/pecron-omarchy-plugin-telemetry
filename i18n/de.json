@@ -99,7 +99,6 @@
   "setting.screen_power_statistics_mode_us.hint": "welchen Energiezähler",
   "setting.screen_power_statistics_mode_us.options": "PV ein|Netz ein|DC aus|AC aus|Akku",
 
-  "output.bypassDetail": "Bypass · %1",
   "output.bypass": "Bypass",
   "output.bypassNotice": "Die Steckdosen laufen direkt am Netz",
   "output.gridLow": "Niedrige Netzspannung: %1 V an den Steckdosen",

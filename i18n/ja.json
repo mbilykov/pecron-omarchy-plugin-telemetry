@@ -98,7 +98,6 @@
   "setting.screen_power_statistics_mode_us.hint": "どのエネルギーカウンター",
   "setting.screen_power_statistics_mode_us.options": "PV 入力|系統入力|DC 出力|AC 出力|バッテリー",
 
-  "output.bypassDetail": "バイパス · %1",
   "output.bypass": "バイパス",
   "output.bypassNotice": "コンセントは系統電源から直接給電されています",
   "output.gridLow": "系統電圧が低い: コンセントに %1 V",
