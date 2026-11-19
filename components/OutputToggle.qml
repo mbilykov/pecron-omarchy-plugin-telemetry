@@ -27,7 +27,7 @@ Rectangle {
     && station.pendingOutput !== output
   // Green when live, cyan in bypass, as in OutputRow.
   readonly property color tint: bypass ? theme.passThrough : theme.positive
-  readonly property bool alert: confirming || (gridFault && station.pendingOutput === "")
+  readonly property bool alert: confirming || (gridFault && station.pendingOutput !== output)
 
   // The state line: the prompt while confirming, else what the output does.
   readonly property string detail: {

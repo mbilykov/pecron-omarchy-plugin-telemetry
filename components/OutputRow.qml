@@ -24,11 +24,12 @@ BorderSurface {
   // so a note about the grid takes the load bar's place.
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
-  readonly property bool idle: station.pendingOutput === "" && !confirming
+  // This row is neither switching nor asking to confirm. Another output
+  // switching leaves it alone, as its own state has not changed.
+  readonly property bool idle: station.pendingOutput !== output && !confirming
   // A live output wears a tint so it reads as on at a glance: green as the
   // bar shows charging, or cyan in bypass, where the grid feeds the outlets.
   readonly property bool active: station.online && station.isOn(output) && idle
-    && station.pendingOutput !== output
   readonly property color tint: bypass ? theme.passThrough : theme.positive
   readonly property bool showLoad: output === "ac" && station.isOn("ac") && idle && !bypass
     && Model.loadPercent(telemetry) !== null
