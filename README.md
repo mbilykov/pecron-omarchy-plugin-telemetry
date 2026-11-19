@@ -148,11 +148,11 @@ unticked. They point Shutdown and Reboot at the widget
 `omarchy-system shutdown` runs after `||` if the shell or the widget is not
 there.
 
-If AC or DC is on in the latest reading, the panel opens and asks: turn the
-outputs off and then shut down or reboot, go ahead anyway, or cancel. Esc or
-closing the panel cancels. If turning the outputs off fails, the panel shows
-the reason and asks again. With every output off, or the station offline, the
-action runs right away.
+If AC or DC is on in the latest reading, a dialog in the middle of the
+focused screen asks: turn the outputs off and then shut down or reboot, go
+ahead anyway, or cancel. Esc or a click outside it cancels. If turning the
+outputs off fails, the dialog shows the reason and asks again. With every
+output off, or the station offline, the action runs right away.
 
 Only the menu's rows ask. `systemctl poweroff`, `omarchy-system shutdown` in a
 terminal and reboots started by other scripts, such as after an update, do

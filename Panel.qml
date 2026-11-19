@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "components"
 import "pages"
@@ -41,14 +43,13 @@ Panel {
       root.cursorIndex = -1
     } else {
       root.settingsOpen = false
-      // Closing the panel cancels the shutdown it asked about.
-      root.powerAsk = ""
     }
   }
 
   // The Omarchy menu's Shutdown and Reboot rows land here while the power
-  // guard is on; see `pecron-bridge power-guard`. With an output on, the
-  // panel asks first; else the action runs at once.
+  // guard is on; see `pecron-bridge power-guard`. With an output on, a
+  // dialog in the middle of the focused screen asks first; else the action
+  // runs at once.
   ShellIpc {
     target: "michael.pecron.power"
 
@@ -61,14 +62,12 @@ Panel {
       root.runPower(action)
       return
     }
-    root.settingsOpen = false
+    root.close()
     root.powerAsk = action
-    root.open()
   }
 
   function runPower(action) {
     root.powerAsk = ""
-    root.close()
     Quickshell.execDetached(["omarchy-system", action])
   }
 
@@ -222,7 +221,7 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: root.powerAsk !== "" ? keyCatcher : (setupPage.visible && setupPage.focusItem)
+    focusTarget: (setupPage.visible && setupPage.focusItem)
       || (settingsPage.visible && settingsPage.focusItem) || keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(440))
     contentHeight: panel.fittedContentHeight(pageScroll.contentHeight)
@@ -231,21 +230,20 @@ Panel {
       id: keyCatcher
       anchors.fill: parent
       // The forms' fields need every key, j and k included.
-      blocked: root.powerAsk === "" && (setupPage.visible || (settingsPage.visible && settingsPage.focusItem !== null))
+      blocked: setupPage.visible || (settingsPage.visible && settingsPage.focusItem !== null)
 
       // The settings page is mouse-only for now; arrows and Enter work the
       // output switches on the readings page.
       onMoveRequested: function(dx, dy) {
-        if (root.settingsOpen || root.powerAsk !== "") return
+        if (root.settingsOpen) return
         if (dy !== 0) root.cursorIndex = dy > 0 ? 1 : 0
         else if (root.cursorIndex < 0) root.cursorIndex = 0
       }
       onActivateRequested: {
-        if (!root.settingsOpen && root.powerAsk === "" && root.cursorIndex >= 0) stationState.requestToggle(stationState.outputs[root.cursorIndex])
+        if (!root.settingsOpen && root.cursorIndex >= 0) stationState.requestToggle(stationState.outputs[root.cursorIndex])
       }
       onCloseRequested: {
-        if (root.powerAsk !== "") root.close()
-        else if (root.settingsOpen) root.settingsOpen = false
+        if (root.settingsOpen) root.settingsOpen = false
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -256,8 +254,7 @@ Panel {
         id: pageScroll
         anchors.fill: parent
         contentWidth: width
-        contentHeight: powerGuardPage.visible ? powerGuardPage.implicitHeight
-          : setupPage.visible ? setupPage.implicitHeight
+        contentHeight: setupPage.visible ? setupPage.implicitHeight
           : root.settingsOpen ? settingsPage.implicitHeight : readings.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -277,7 +274,7 @@ Panel {
         Loader {
           id: readings
           width: pageScroll.width
-          visible: stationState.configured && !root.settingsOpen && root.powerAsk === ""
+          visible: stationState.configured && !root.settingsOpen
           sourceComponent: widgetPrefs.layout === "flow" ? flowLayout : batteryFirstLayout
         }
 
@@ -310,7 +307,7 @@ Panel {
         SettingsPage {
           id: settingsPage
           width: pageScroll.width
-          visible: stationState.configured && root.settingsOpen && root.powerAsk === ""
+          visible: stationState.configured && root.settingsOpen
           theme: widgetTheme
           station: stationState
           prefs: widgetPrefs
@@ -320,21 +317,10 @@ Panel {
         SetupPage {
           id: setupPage
           width: pageScroll.width
-          visible: !stationState.configured && root.powerAsk === ""
+          visible: !stationState.configured
           theme: widgetTheme
           station: stationState
           onCloseRequested: root.close()
-        }
-
-        PowerGuardPage {
-          id: powerGuardPage
-          width: pageScroll.width
-          visible: root.powerAsk !== ""
-          theme: widgetTheme
-          station: stationState
-          action: root.powerAsk
-          onProceedRequested: root.runPower(root.powerAsk)
-          onCancelRequested: root.close()
         }
       }
 
@@ -342,7 +328,62 @@ Panel {
       Connections {
         target: root
         function onSettingsOpenChanged() { pageScroll.contentY = 0 }
-        function onPowerAskChanged() { pageScroll.contentY = 0 }
+      }
+    }
+  }
+
+  // The shutdown question, in the middle of the focused screen over a scrim,
+  // as the shell asks for a password. Esc or a click outside cancels.
+  Theme {
+    id: dialogTheme
+    foreground: Commons.Color.popups.text
+    fontFamily: Style.font.family
+    strings: widgetStrings
+  }
+
+  OverlayWindow {
+    id: powerDialog
+    shown: root.powerAsk !== ""
+    WlrLayershell.namespace: "michael-pecron-power"
+
+    Rectangle {
+      anchors.fill: parent
+      color: Commons.Color.polkit.scrim
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      onClicked: root.powerAsk = ""
+    }
+
+    BorderSurface {
+      id: dialogCard
+      anchors.centerIn: parent
+      width: Math.min(Style.space(440) + Style.spacing.panelPadding * 2, parent.width - Style.gapsOut * 2)
+      height: guardPage.implicitHeight + Style.spacing.panelPadding * 2
+      radius: Style.cornerRadius
+      color: Commons.Color.popups.background
+      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
+
+      // Clicks on the card stay on it.
+      MouseArea { anchors.fill: parent }
+
+      Item {
+        anchors.fill: parent
+        focus: powerDialog.shown
+        Keys.onEscapePressed: root.powerAsk = ""
+      }
+
+      PowerGuardPage {
+        id: guardPage
+        anchors.fill: parent
+        anchors.margins: Style.spacing.panelPadding
+        theme: dialogTheme
+        station: stationState
+        action: root.powerAsk || "shutdown"
+        visible: powerDialog.shown
+        onProceedRequested: root.runPower(root.powerAsk)
+        onCancelRequested: root.powerAsk = ""
       }
     }
   }
