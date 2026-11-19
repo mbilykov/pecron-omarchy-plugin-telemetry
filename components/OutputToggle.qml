@@ -24,17 +24,17 @@ Rectangle {
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
   readonly property bool active: station.online && station.isOn(output) && !confirming
-    && station.pendingOutput !== output
+    && !station.switching(output)
   // Green when live, cyan in bypass, as in OutputRow.
   readonly property color tint: bypass ? theme.passThrough : theme.positive
-  readonly property bool alert: confirming || (gridFault && station.pendingOutput !== output)
+  readonly property bool alert: confirming || (gridFault && !station.switching(output))
 
   // The state line: the prompt while confirming, else what the output does.
   readonly property string detail: {
     var S = theme.strings
     if (!station.online) return S.t("common.unavailable")
     if (confirming) return S.t("output.confirmSeconds", station.confirmText(output), station.confirmSecondsLeft)
-    if (station.pendingOutput === output) return S.t("output.switching")
+    if (station.switching(output)) return S.t("output.switching")
     if (!station.isOn(output)) return S.t("output.off")
     if (bypass) return Model.bypassNotice(S, telemetry, grid)
     if (output === "ac") {
@@ -94,7 +94,7 @@ Rectangle {
     anchors.rightMargin: Style.space(12)
     anchors.verticalCenter: parent.verticalCenter
     checked: card.station.isOn(card.output)
-    busy: card.station.pendingOutput === card.output
+    busy: card.station.switching(card.output)
     foreground: card.fg
     accent: card.active ? card.tint : Commons.Color.accent
     interactive: false

@@ -32,6 +32,7 @@
       "criticalChargeColor": true,
       "criticalCharge": 10,
       "gridVoltage": "230",
+      "powerGuard": false,
       "hiddenBlocks": []
     },
     "schema": [
@@ -196,6 +197,13 @@
         "max": 95,
         "step": 5,
         "defaultValue": 10
+      },
+      {
+        "key": "powerGuard",
+        "type": "boolean",
+        "label": "Ask before shutting down",
+        "description": "Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on, and offer to turn them off. Adds two rows to ~/.config/omarchy/extensions/omarchy-menu.jsonc.",
+        "defaultValue": false
       },
       {
         "key": "hiddenBlocks",

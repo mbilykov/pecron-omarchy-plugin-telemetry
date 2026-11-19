@@ -27,6 +27,9 @@ QtObject {
   readonly property bool criticalChargeColor: host.setting("criticalChargeColor", true) !== false
   readonly property int criticalCharge: Model.chargeSetting(host.setting("criticalCharge", Model.DEFAULT_CRITICAL_CHARGE), Model.DEFAULT_CRITICAL_CHARGE)
   // Ids of the readings page's blocks to leave out; see Model.PANEL_BLOCKS.
+  // Shutdown and Reboot in the Omarchy menu ask first while an output is
+  // on; Panel.qml keeps the menu's rows in step with it.
+  readonly property bool powerGuard: host.setting("powerGuard", false) === true
   readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
 
   // Applied locally first so the panel redraws on the click itself; the

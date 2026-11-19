@@ -279,6 +279,35 @@ Column {
     }
   }
 
+  // Shutdown and Reboot in the Omarchy menu ask first while an output is on.
+  Box {
+    theme: page.theme
+    title: page.tr.t("prefs.computer")
+    width: parent.width
+
+    CheckRow {
+      theme: page.theme
+      width: parent.width
+      label: page.tr.t("prefs.powerGuard")
+      hint: page.tr.t("prefs.powerGuardHint")
+      wrapHint: true
+      checked: page.prefs.powerGuard
+      last: page.station.powerGuardError === ""
+      onToggled: page.prefs.save({ powerGuard: !page.prefs.powerGuard })
+    }
+
+    Text {
+      width: parent.width
+      visible: page.station.powerGuardError !== ""
+      textFormat: Text.PlainText
+      text: String.fromCodePoint(0xF0026) + "  " + page.station.powerGuardError // alert
+      color: page.theme.warning
+      font.family: page.theme.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      wrapMode: Text.Wrap
+    }
+  }
+
   Box {
     theme: page.theme
     title: page.tr.t("prefs.panelBlocks")

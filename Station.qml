@@ -40,7 +40,8 @@ Item {
   property int settingsVersion: 0
   property int pollVersion: 0
   property bool pollAgain: false
-  // "ac" or "dc" while a switch runs. Polls wait for it.
+  // "ac" or "dc" while a switch runs, or "all" while switchOffAll runs.
+  // Polls wait for it.
   property string pendingOutput: ""
   // Station settings changed in the panel, code → value: queued ones wait
   // for clicks to settle, sending ones are out to the station in one write.
@@ -118,6 +119,7 @@ Item {
     var result = applyResult(raw)
     station.errorText = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
     station.pendingOutput = ""
+    station.switchFinished(result.ok === true)
   }
 
   // The answer of a successful `setup` connect step, which carries a reading.
@@ -254,6 +256,32 @@ Item {
     station.settingsChanged()
   }
 
+  // Puts the guarded Shutdown and Reboot rows in the Omarchy menu, or takes
+  // them out; see `pecron-bridge power-guard`. Safe to repeat: the bridge
+  // writes only what changed.
+  property string powerGuardError: ""
+  property bool powerGuardAgain: false
+
+  function syncPowerGuard(on) {
+    if (powerGuardProc.running) {
+      station.powerGuardAgain = true
+      return
+    }
+    powerGuardProc.command = station.bridgeCommand(["power-guard", on ? "on" : "off"])
+    powerGuardProc.running = true
+  }
+
+  signal powerGuardSynced()
+
+  function handlePowerGuard(raw) {
+    var result = Model.parseResult(raw)
+    station.powerGuardError = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
+    if (station.powerGuardAgain) {
+      station.powerGuardAgain = false
+      station.powerGuardSynced()
+    }
+  }
+
   // A poll already running is stale now; see settingsVersion.
   function settingsChanged() {
     station.settingsVersion += 1
@@ -261,13 +289,26 @@ Item {
     else station.refresh()
   }
 
+  // Sent when a switch the panel asked for is done, ok or not.
+  signal switchFinished(bool ok)
+
+  // This output is being switched, on its own or with the rest.
+  function switching(output) {
+    return station.pendingOutput === output || station.pendingOutput === "all"
+  }
+
+  // The outputs on now, as the panel shows them.
+  function outputsOn() {
+    return station.outputs.filter(function(output) { return station.isOn(output) })
+  }
+
   function isOn(output) {
-    if (station.pendingOutput === output) return station.pendingState
+    if (station.switching(output)) return station.pendingState
     return station.telemetry[output + "_on"] === true
   }
 
   function outputDetail(output) {
-    if (station.pendingOutput === output) return station.strings.t("output.switching")
+    if (station.switching(output)) return station.strings.t("output.switching")
     if (!station.isOn(output)) return station.strings.t("output.offRow")
     return output === "ac" ? Model.acDetail(station.strings, station.telemetry) : ""
   }
@@ -296,6 +337,21 @@ Item {
     station.pendingState = turnOn
     actionProc.command = station.bridgeCommand(["set", output, turnOn ? "on" : "off"])
     actionProc.running = true
+  }
+
+  // Turns every output that is on off in one write, with no second click:
+  // the caller has asked already. False when there is nothing to do or the
+  // station is busy; else switchFinished follows.
+  function switchOffAll() {
+    var on = station.outputsOn()
+    if (!station.online || station.pendingOutput !== "" || on.length === 0) return false
+    cancelConfirm()
+    station.errorText = ""
+    station.pendingOutput = "all"
+    station.pendingState = false
+    actionProc.command = station.bridgeCommand(["set"].concat(on, ["off"]))
+    actionProc.running = true
+    return true
   }
 
   // A station setting, as shown: queued, else being sent, else the reading's.
@@ -414,6 +470,11 @@ Item {
   Process {
     id: ipModeProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleIpMode(text) }
+  }
+
+  Process {
+    id: powerGuardProc
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handlePowerGuard(text) }
   }
 
   Process {

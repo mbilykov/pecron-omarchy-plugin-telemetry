@@ -125,6 +125,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `lowCharge` | `20` | Charge in percent where the yellow starts, 5 to 95 in steps of 5. |
 | `criticalChargeColor` | `true` | The bar's icons and values turn the bar's urgent red at `criticalCharge` and below, over the yellow, unless the station is charging. |
 | `criticalCharge` | `10` | Charge in percent where the red starts, 5 to 95 in steps of 5. |
+| `powerGuard` | `false` | Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on. Under COMPUTER in settings; see below. |
 | `hiddenBlocks` | `[]` | Panel blocks left out, from `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
 
 Under the outputs, STATION SETTINGS opens on a click: ECO, buzzer,
@@ -135,6 +136,29 @@ after the last one, in a single write confirmed by a reading
 (`./pecron-bridge settings CODE=on|off|N ...`). A setting the station did not
 take returns to its real value, with the reason under the outputs. A page taller than the screen
 scrolls.
+
+### Ask before shutting down
+
+With COMPUTER > Ask before shutting down ticked, the widget adds two rows to
+the top of the Omarchy menu's user file,
+`~/.config/omarchy/extensions/omarchy-menu.jsonc`, between
+`// pecron-power-guard` comments, and takes them out again when it is
+unticked. They point Shutdown and Reboot at the widget
+(`omarchy-shell michael.pecron.power ask shutdown`). The plain
+`omarchy-system shutdown` runs after `||` if the shell or the widget is not
+there.
+
+If AC or DC is on in the latest reading, the panel opens and asks: turn the
+outputs off and then shut down or reboot, go ahead anyway, or cancel. Esc or
+closing the panel cancels. If turning the outputs off fails, the panel shows
+the reason and asks again. With every output off, or the station offline, the
+action runs right away.
+
+Only the menu's rows ask. `systemctl poweroff`, `omarchy-system shutdown` in a
+terminal and reboots started by other scripts, such as after an update, do
+not. The reading may be up to `pollSeconds` old, so an output turned on at the
+station since then is missed. Rows of your own for `system.shutdown` or
+`system.reboot` further down the file win over the widget's.
 
 A fault the station reports, such as Fan Failure or Inverter Output Overload,
 shows as a red banner at the top of the panel, with what to do about it, and
@@ -238,6 +262,8 @@ such as a running `pecron-monitor`, shares this limit.
 ./pecron-bridge status
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
+./pecron-bridge set ac dc off # both in one write
+./pecron-bridge power-guard on # the menu's Shutdown and Reboot ask first; off takes them out
 ./pecron-bridge settings key_light_us=2 eco_onoff_us=off # station settings, in one write
 ./pecron-bridge ip-mode fixed # never search for a new IP; auto turns it back on
 ./pecron-bridge transport auto # or wifi, bluetooth or cloud

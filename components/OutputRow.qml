@@ -26,7 +26,7 @@ BorderSurface {
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
   // This row is neither switching nor asking to confirm. Another output
   // switching leaves it alone, as its own state has not changed.
-  readonly property bool idle: station.pendingOutput !== output && !confirming
+  readonly property bool idle: !station.switching(output) && !confirming
   // A live output wears a tint so it reads as on at a glance: green as the
   // bar shows charging, or cyan in bypass, where the grid feeds the outlets.
   readonly property bool active: station.online && station.isOn(output) && idle
@@ -74,7 +74,7 @@ BorderSurface {
       Text {
         anchors.baseline: rowLabel.baseline
         // Hidden in bypass, where the station measures no output power.
-        visible: row.station.online && row.station.isOn(row.output) && row.station.pendingOutput !== row.output
+        visible: row.station.online && row.station.isOn(row.output) && !row.station.switching(row.output)
           && !row.bypass
         textFormat: Text.PlainText
         text: Model.watts(row.theme.strings, row.telemetry[row.output + "_out_w"])
@@ -186,7 +186,7 @@ BorderSurface {
     anchors.rightMargin: Style.space(12)
     anchors.verticalCenter: parent.verticalCenter
     checked: row.station.isOn(row.output)
-    busy: row.station.pendingOutput === row.output
+    busy: row.station.switching(row.output)
     foreground: row.fg
     accent: row.active ? row.tint : Commons.Color.accent
     interactive: false
