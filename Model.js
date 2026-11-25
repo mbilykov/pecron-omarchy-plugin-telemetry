@@ -364,16 +364,34 @@ function storedWh(t) {
   return Math.round(t.capacity_wh * t.soc / 100)
 }
 
+// A measured capacity: "≈ 2917 Wh · 95 %", the percent of the rated one.
+function capacityFigure(S, m) {
+  var amount = isNumber(m.wh) ? "≈ " + unit(S, m.wh, "Wh") : "≈ " + unit(S, m.ah, "Ah")
+  return isNumber(m.percent) ? amount + " · " + S.num(m.percent) + " %" : amount
+}
+
 // The pack's capacity as measured in amp-hours, from the bridge's
-// measured_capacity: "≈ 2917 Wh · 95 %" once a run is done, else how far
-// the current run has got.
+// measured_capacity: the median of the latest runs once one is done, else
+// how far the first run has got.
 function measuredCapacity(S, m) {
   if (!m) return "—"
-  if (isNumber(m.ah)) {
-    var amount = isNumber(m.wh) ? "≈ " + unit(S, m.wh, "Wh") : "≈ " + unit(S, m.ah, "Ah")
-    return isNumber(m.percent) ? amount + " · " + S.num(m.percent) + " %" : amount
-  }
+  if (isNumber(m.ah)) return capacityFigure(S, m)
   return S.t("battery.measuring", S.num(m.span || 0), S.num(m.min_span))
+}
+
+// The latest run on its own, beside the median.
+function lastMeasured(S, m) {
+  return m && m.last && isNumber(m.last.ah) ? capacityFigure(S, m.last) : "—"
+}
+
+// The run being counted now, once an earlier one gave a figure.
+function measuringProgress(S, m) {
+  if (!m) return "—"
+  if (!m.open) return S.t("battery.measureWaiting")
+  // Past the minimum the run goes on until the charge turns: a longer run
+  // only makes the figure more exact.
+  if ((m.span || 0) >= m.min_span) return S.t("battery.progressEnough", S.num(m.span))
+  return S.t("battery.progress", S.num(m.span || 0), S.num(m.min_span))
 }
 
 function usedWh(t) {

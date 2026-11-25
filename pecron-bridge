@@ -2438,21 +2438,29 @@ def track_capacity(device, reading, now):
             except OSError:
                 pass  # Not worth failing a reading over.
 
-    latest = sorted(e["ah"] for e in state.get("estimates", [])[-CAPACITY_MEDIAN_OF:])
+    def amount(ah):
+        figure = {"ah": round(ah, 1)}
+        if nominal_v:
+            figure["wh"] = round(ah * nominal_v)
+        if rated_ah:
+            figure["percent"] = round(ah / rated_ah * 100)
+        return figure
+
+    # Measuring never stops: the panel gets the median of the latest runs,
+    # the latest run on its own, and how far the open run has got.
+    estimates = state.get("estimates", [])
+    latest = sorted(e["ah"] for e in estimates[-CAPACITY_MEDIAN_OF:])
     run = state.get("run")
     result = {
-        "measurements": len(state.get("estimates", [])),
+        "measurements": len(estimates),
+        "open": bool(run),
         "span": round(abs(run["to"] - run["from"])) if run else 0,
         "min_span": CAPACITY_MIN_SPAN,
     }
     if latest:
         middle = len(latest) // 2
-        ah = latest[middle] if len(latest) % 2 else (latest[middle - 1] + latest[middle]) / 2
-        result["ah"] = round(ah, 1)
-        if nominal_v:
-            result["wh"] = round(ah * nominal_v)
-        if rated_ah:
-            result["percent"] = round(ah / rated_ah * 100)
+        result.update(amount(latest[middle] if len(latest) % 2 else (latest[middle - 1] + latest[middle]) / 2))
+        result["last"] = dict(amount(estimates[-1]["ah"]), at=estimates[-1]["at"])
     return result
 
 

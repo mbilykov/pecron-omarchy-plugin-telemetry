@@ -271,6 +271,28 @@ Column {
       value: Model.measuredCapacity(page.tr, page.telemetry.measured_capacity)
     }
 
+    // Once there is a figure, the runs behind it and the one going on.
+    InfoPair {
+      theme: page.theme
+      visible: ((page.telemetry.measured_capacity || {}).measurements || 0) > 1
+      label: page.tr.t("battery.lastMeasurement")
+      value: Model.lastMeasured(page.tr, page.telemetry.measured_capacity)
+    }
+
+    InfoPair {
+      theme: page.theme
+      visible: ((page.telemetry.measured_capacity || {}).measurements || 0) > 1
+      label: page.tr.t("battery.measurements")
+      value: page.tr.num((page.telemetry.measured_capacity || {}).measurements || 0)
+    }
+
+    InfoPair {
+      theme: page.theme
+      visible: ((page.telemetry.measured_capacity || {}).measurements || 0) > 0
+      label: page.tr.t("battery.newMeasurement")
+      value: Model.measuringProgress(page.tr, page.telemetry.measured_capacity)
+    }
+
     Repeater {
       model: page.telemetry.packs || []
 
