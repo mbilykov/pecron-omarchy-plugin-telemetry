@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../components"
 import "../Model.js" as Model
@@ -39,6 +40,12 @@ Column {
   // share one look, so the cursor's highlight is the only thing that marks
   // one out.
   property int cursor: 0
+  // The button under the cursor wears a thick border in the theme's accent;
+  // the theme's own cursor border can be too close to the text to tell.
+  readonly property var cursorBorder: Border.flat(Commons.Color.accent, Math.max(2, Style.normalBorderWidth * 2))
+  function borderFor(button) {
+    return button.hasCursor ? page.cursorBorder : Border.controlSpec("normal", button.foreground, button.accent)
+  }
   readonly property var buttons: [offFirstButton, goButton, cancelButton]
   function usable(index) { return buttons[index].visible && buttons[index].enabled }
   readonly property int cursorIndex: {
@@ -172,6 +179,7 @@ Column {
 
     Button {
       id: offFirstButton
+      borderSpec: page.borderFor(offFirstButton)
       width: parent.width
       visible: page.outputsOn.length > 0 || page.switchingOff
       hasCursor: page.cursorIndex === 0
@@ -189,6 +197,7 @@ Column {
     // Hidden while the outputs turn off: the action follows by itself.
     Button {
       id: goButton
+      borderSpec: page.borderFor(goButton)
       width: parent.width
       visible: !page.switchingOff
       hasCursor: page.cursorIndex === 1
@@ -203,6 +212,7 @@ Column {
 
     Button {
       id: cancelButton
+      borderSpec: page.borderFor(cancelButton)
       width: parent.width
       hasCursor: page.cursorIndex === 2
       onHovered: function(isHovered) { if (isHovered) page.cursor = 2 }
