@@ -13,6 +13,10 @@ The panel speaks English, Ukrainian, German, Polish and Japanese: it
 follows Omarchy's language, or the one picked under LANGUAGE in its
 settings. See [Translations](#translations) to add another.
 
+<p align="center">
+  <img src="docs/images/panel.png" width="360" alt="The panel open under the bar: an F3000LFP at 88 %, giving 1950 W from AC with 1 h 12 min left, with its battery, input and output, the AC and DC switches, and the folded STATS and STATION SETTINGS blocks">
+</p>
+
 ## Contents
 
 - [Connect a station](#connect-a-station)
