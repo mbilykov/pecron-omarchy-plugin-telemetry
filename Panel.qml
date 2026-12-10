@@ -111,8 +111,9 @@ Panel {
 
   Theme {
     id: widgetTheme
-    foreground: root.bar.foreground
-    fontFamily: root.bar.fontFamily
+    // The bar is set on the widget after it is made, so it starts null.
+    foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
+    fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
     strings: widgetStrings
   }
 
