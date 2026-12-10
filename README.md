@@ -38,8 +38,9 @@ settings. See [Translations](#translations) to add another.
 
 How it works inside, part by part, is in `docs/`:
 [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md),
-[discovery](docs/03-discovery.md), [transports](docs/04-transports.md) and
-the station's [fields](docs/telemetry-fields.md).
+[discovery](docs/03-discovery.md), [transports](docs/04-transports.md),
+the station's [fields](docs/telemetry-fields.md) and each model's
+[specs](docs/station-specs.md).
 
 ## Connect a station
 
@@ -94,7 +95,9 @@ cd ~/.config/omarchy/plugins/michael.pecron
 
 Setup writes `~/.config/pecron/config.yaml` with mode 600. It holds the
 station's IP, name, device and product keys, region and control map, and the
-name of the secret store, but not your account email or password.
+name of the secret store, but not your account email or password. An optional
+`grid: 230` or `grid: 120` picks the spec-sheet ratings for that mains; it
+defaults to 120 for the `na` region and 230 elsewhere.
 
 The station's `auth_key` gives control of the station on your network, so it goes
 to an encrypted secret store instead, the first one available that encrypts:

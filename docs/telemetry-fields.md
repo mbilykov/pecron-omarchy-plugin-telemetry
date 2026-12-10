@@ -99,10 +99,10 @@ Pecron app and read the value back.
 
 | Value | From | Description |
 |-------|------|-------------|
-| Rated capacity | model table: 3072 Wh (51.2 V, 60 Ah) | Not reported by the station. `BATTERY_CAPACITY_WH` in `vendor/pecron_monitor/constants.py`. |
-| Rated output | spec sheet: 3600 W | Continuous inverter output. Not reported by the station. `MODEL_SPECS` in `pecron-bridge`, as are the next three. |
+| Rated capacity | model table: 3072 Wh (51.2 V, 60 Ah) | Not reported by the station. `BATTERY_CAPACITY_WH` in `vendor/pecron_monitor/constants.py`, unless `MODEL_SPECS` in `pecron-bridge` gives one (F1000LFP, F2000LFP). |
+| Rated output | spec sheet: 3600 W | Continuous inverter output. Not reported by the station. `MODEL_SPECS` in `pecron-bridge`, as are the next three, for the 120 V and 230 V versions of each model: see [Grid](#grid). |
 | Peak output | spec sheet: 4500 W | Surge the inverter holds for 5 s. |
-| AC input limit | spec sheet: 2200 W | Maximum charging power from the AC inlet (220–240 V, 10 A). |
+| AC input limit | spec sheet: 2200 W | Maximum charging power from the AC inlet (220–240 V, 10 A; the 120 V version takes 1800 W). |
 | PV input limit | spec sheet: 1600 W | Maximum input on the XT60 port (25–120 V DC, 25 A). |
 | Energy stored | charge × capacity | Wh left (sample: about 2550 Wh). |
 | Energy to full | (100 − charge) × capacity | Wh missing until full. |
@@ -125,6 +125,17 @@ Pecron app and read the value back.
 | Lifetime losses | lifetime charged − lifetime delivered − change in stored energy | Rough. |
 | History and forecast | samples saved on every poll | Charts, "AC IN lost 1m ago", forecast to 0 %. Needs our own storage, because the station keeps no history. |
 | Data age, offline | time of the last good poll | Already in the widget. |
+
+### Grid
+
+A model is sold in a 120 V version, for North America, and a 230 V one, and
+the AC inlet takes different power on each. The bridge picks the ratings for
+`grid` in `config.yaml`, `120` or `230`, or without it from the account
+`region`: 120 V for `na`, 230 V otherwise. Set `grid` by hand for a station
+bought on another continent than its account. The 120 V figures come from the
+product pages on pecron.com, the 230 V ones from eu.pecron.com; a value
+neither page gives is left empty. The whole table is in
+[station specs](station-specs.md).
 
 ## Notes
 

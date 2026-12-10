@@ -216,12 +216,56 @@ STATION_SETTINGS = {
 FAULT_CODE = "FAULT_ALARM_ENUM"
 PROTECTION_STATUS = 5
 # Ratings from the spec sheet, per model, in watts. The station reports none of
-# them. rated_w is the inverter's continuous output, peak_w its 5 s surge, and
-# the input limits are for the AC inlet and the XT60 solar port.
+# them. rated_w is the inverter's continuous output, peak_w its surge, and the
+# input limits are for the AC inlet and the XT60 solar port. A field left out,
+# or None, is one the sheet does not give.
+#
+# A station is sold in a 120 V version (North America) and a 230 V one
+# (Europe and elsewhere), and the AC inlet takes different power on each. The
+# fields that differ go under "120" and "230"; the rest are the same on both.
+# A model sold on one grid only has just that one: on the other its
+# ac_in_max_w is unknown. The 120 V figures are from the product pages on
+# pecron.com, the 230 V ones from eu.pecron.com, both read 2026-12-10;
+# ac_in_max_w is the most the inlet takes, with the 30 A cable where there is
+# one. nominal_v is 51.2 where the page says so, or where the station takes
+# Pecron's 48 V expansion batteries.
+#
+# capacity_wh here overrides vendored BATTERY_CAPACITY_WH: F1000LFP is 960 Wh
+# on both sites, not 1004, and F2000LFP is missing there. docs/station-specs.md
+# has the whole table, with what was inferred rather than read.
 MODEL_SPECS = {
-    "F3000LFP": {"rated_w": 3600, "peak_w": 4500, "ac_in_max_w": 2200, "pv_in_max_w": 1600,
-                 "nominal_v": 51.2},
+    "F1000LFP": {"rated_w": 1500, "peak_w": 3000, "pv_in_max_w": 600, "capacity_wh": 960,
+                 "120": {"ac_in_max_w": 1000}, "230": {"ac_in_max_w": 1000}},
+    "F2000LFP": {"rated_w": 2400, "peak_w": 3000, "pv_in_max_w": 1200, "capacity_wh": 1920,
+                 "120": {"ac_in_max_w": 1800}},
+    "F3000LFP": {"rated_w": 3600, "peak_w": 4500, "pv_in_max_w": 1600, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 1800}, "230": {"ac_in_max_w": 2200}},
+    # 7200 W is both phases at 240 V; each 120 V phase gives 3600 W. The XT60
+    # ports take 6400 W only with an extra battery, 5800 W on their own.
+    "F5000LFP": {"nominal_v": 51.2,
+                 "120": {"rated_w": 7200, "ac_in_max_w": 3600, "pv_in_max_w": 6400}},
+    "E300LFP": {"rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
+                "120": {"ac_in_max_w": 300}},
+    "E500LFP": {"rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
+                "120": {"ac_in_max_w": 500}, "230": {"ac_in_max_w": 500}},
+    "E600LFP": {"rated_w": 1200, "pv_in_max_w": 400,
+                "230": {"ac_in_max_w": 400}},
+    "E1000LFP": {"rated_w": 1800, "peak_w": 3000, "pv_in_max_w": 600, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 1000}, "230": {"ac_in_max_w": 1000}},
+    "E1500LFP": {"rated_w": 2200, "peak_w": 4400, "pv_in_max_w": 1000, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 1400}, "230": {"ac_in_max_w": 700}},
+    # Solar is the GX16 port; the DC5521 adds 100 W, for the 800 W of the 230 V
+    # page. That page gives no AC input.
+    "E2400LFP": {"rated_w": 2400, "peak_w": 4000, "pv_in_max_w": 700, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 1800}, "230": {}},
+    "E3600LFP": {"rated_w": 3600, "peak_w": 7000, "pv_in_max_w": 2400, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 3200}, "230": {"ac_in_max_w": 1800}},
+    "E3800LFP": {"rated_w": 4200, "pv_in_max_w": 3000, "nominal_v": 51.2,
+                 "120": {"ac_in_max_w": 3200}, "230": {"ac_in_max_w": 3200}},
 }
+# Some stations name themselves without the LFP.
+MODEL_SPECS["E3600"] = MODEL_SPECS["E3600LFP"]
+GRIDS = ("120", "230")
 SPEC_FIELDS = ("rated_w", "peak_w", "ac_in_max_w", "pv_in_max_w", "nominal_v")
 # The output sensor reads small loads as 0 W, so charge direction comes from the
 # pack current. Below this many amps either way the pack counts as idle.
@@ -521,6 +565,23 @@ def drain_runtime(capacity_wh, soc, voltage, current):
 
 def model_key(name):
     return "".join(str(name or "").split()).upper()
+
+
+def grid(device):
+    """The station's mains, "120" or "230": grid in the config, or else from
+    the account region, 120 V in North America and 230 V elsewhere."""
+    chosen = str(device.get("grid") or "").strip().removesuffix("V").strip()
+    if chosen in GRIDS:
+        return chosen
+    return "120" if (device.get("region") or "na") == "na" else "230"
+
+
+def model_specs(key, grid):
+    """The MODEL_SPECS ratings of a model on this grid, as a flat dict."""
+    specs = MODEL_SPECS.get(key, {})
+    flat = {field: value for field, value in specs.items() if field not in GRIDS}
+    flat.update(specs.get(grid, {}))
+    return flat
 
 
 def snapshot(kv, extract_soc, extract_power, model=None):
@@ -1441,7 +1502,7 @@ class Station:
         key = model_key(device.get("name"))
         self.model = {
             "capacity_wh": rounded(BATTERY_CAPACITY_WH.get(key)),
-            **MODEL_SPECS.get(key, {}),
+            **model_specs(key, grid(device)),
         }
         self.extract_power = extract_power
         self.extract_soc = extract_soc
