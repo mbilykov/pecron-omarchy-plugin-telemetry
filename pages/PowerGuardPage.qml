@@ -36,9 +36,7 @@ Column {
 
   // The keyboard cursor over the buttons, top to bottom: turn off first, go
   // ahead, cancel. It starts on the first, the safe choice, and skips a
-  // button that is hidden or disabled; the mouse moves it too. The buttons
-  // share one look, so the cursor's highlight is the only thing that marks
-  // one out.
+  // button that is hidden or disabled; the mouse moves it too.
   property int cursor: 0
   // The button under the cursor wears a thick border in the theme's accent;
   // the theme's own cursor border can be too close to the text to tell.
@@ -204,7 +202,8 @@ Column {
       onHovered: function(isHovered) { if (isHovered) page.cursor = 1 }
       text: page.outputsOn.length > 0 ? page.tr.t("guard." + page.what + ".anyway") : page.tr.t("guard." + page.what + ".go")
       bordered: true
-      foreground: page.fg
+      // In the warning color while it leaves outputs on.
+      foreground: page.outputsOn.length > 0 ? page.theme.warning : page.fg
       fontFamily: page.theme.fontFamily
       enabled: !page.switchingOff
       onClicked: page.proceedRequested()
