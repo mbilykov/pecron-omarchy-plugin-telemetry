@@ -268,7 +268,8 @@ Panel {
           var top = item.mapToItem(pageScroll.contentItem, 0, 0).y - Style.space(8)
           var bottom = top + item.height + Style.space(16)
           var most = Math.max(0, pageScroll.contentHeight - pageScroll.height)
-          if (top < pageScroll.contentY) pageScroll.contentY = Math.max(0, top)
+          // One taller than the view, an open box, shows from its top.
+          if (top < pageScroll.contentY || bottom - top > pageScroll.height) pageScroll.contentY = Math.max(0, Math.min(most, top))
           else if (bottom > pageScroll.contentY + pageScroll.height) pageScroll.contentY = Math.min(most, bottom - pageScroll.height)
         }
 

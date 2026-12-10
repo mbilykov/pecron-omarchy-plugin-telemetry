@@ -16,6 +16,9 @@ import qs.Commons as Commons
 //   keyTyping      a text field: it takes the keyboard while it has the cursor
 //   keyRingX, keyRingY  how far the ring stands off the item, for items
 //                  with no border of their own
+//   keyOwnRing     it marks the cursor itself, through hasCursor
+//   keyAnchor      the part of it that places it among the rows, for a
+//                  stop that holds others, like an open box
 //   hasCursor      set while it has the cursor, for its own hover look
 Item {
   id: nav
@@ -47,7 +50,7 @@ Item {
       var kid = kids[i]
       if (!kid.visible || kid === nav) continue
       if (nav.isStop(kid)) found.push(kid)
-      else nav.collect(kid, found)
+      nav.collect(kid, found)
     }
     return found
   }
@@ -59,7 +62,7 @@ Item {
   // Each stop with its place on the page, top to bottom, left to right.
   function stops() {
     var list = nav.collect(nav.scope, []).map(function(item) {
-      var r = nav.rectOf(item)
+      var r = nav.rectOf(item.keyAnchor || item)
       return { item: item, x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
     })
     list.sort(function(a, b) { return nav.sameRow(a, b) ? a.x - b.x : a.y - b.y })
@@ -111,7 +114,7 @@ Item {
     nav.current = item
     if (item) {
       if ("hasCursor" in item) item.hasCursor = true
-      nav.lastRect = nav.rectOf(item)
+      nav.lastRect = nav.rectOf(item.keyAnchor || item)
       if (!keepColumn) nav.column = nav.lastRect.x + nav.lastRect.width / 2
     }
     nav.moved(item)
@@ -205,7 +208,7 @@ Item {
   // a reading wraps onto another line.
   function updateRing() {
     var item = nav.current
-    if (!item || !nav.shown || !item.visible) {
+    if (!item || !nav.shown || !item.visible || item.keyOwnRing === true) {
       ring.visible = false
       return
     }

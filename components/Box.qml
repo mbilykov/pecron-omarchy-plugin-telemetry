@@ -7,10 +7,10 @@ import qs.Commons as Commons
 // variant "frame" (layout A2) sets the title into the top border; "card"
 // (layout B1) puts it inside as a dimmed caption, over a faint fill.
 //
-// A foldable box opens and closes on a click: folded, it shows only the
-// summary line. The chevron sits at the end of that line in a frame, and at
-// the end of the title's line in a card, where the whole line takes the
-// click and the summary goes once the box opens.
+// A foldable box opens and closes on a click on its title's line, or on the
+// summary line that is all it shows while folded. The chevron follows the
+// title in a frame, and ends the title's line in a card. The keyboard cursor
+// takes the whole box, marked by its own border in the accent.
 Item {
   id: box
   required property Theme theme
@@ -26,16 +26,25 @@ Item {
   // The width children have, inside the side margins.
   readonly property real innerWidth: width - boxColumn.anchors.leftMargin - boxColumn.anchors.rightMargin
   readonly property real margin: Style.space(card ? 16 : 12)
-  readonly property bool showFoldLine: foldable && !(card && expanded)
+  readonly property bool showFoldLine: foldable && !expanded
+
+  // A stop of the panel's keyboard cursor while foldable; see KeyCursor. It
+  // goes up and down by the title's line, so the stops inside an open box
+  // come after it, and marks itself rather than with the ring.
+  readonly property bool keyStop: foldable
+  readonly property Item keyAnchor: titleLine
+  readonly property bool keyOwnRing: true
+  property bool hasCursor: false
+  function keyActivate() { box.expanded = !box.expanded }
 
   implicitHeight: boxColumn.y + boxColumn.implicitHeight + Style.space(card ? 14 : 10)
 
   Rectangle {
     anchors.fill: parent
     anchors.topMargin: box.card ? 0 : boxTitle.height / 2
-    color: box.card ? Qt.rgba(box.fg.r, box.fg.g, box.fg.b, 0.04) : "transparent"
-    border.width: 1
-    border.color: box.theme.border
+    color: box.card ? Qt.rgba(box.fg.r, box.fg.g, box.fg.b, titleLine.containsMouse ? 0.07 : 0.04) : "transparent"
+    border.width: box.hasCursor ? Math.max(2, Style.normalBorderWidth * 2) : 1
+    border.color: box.hasCursor ? Commons.Color.accent : box.theme.border
   }
 
   Text {
@@ -45,8 +54,10 @@ Item {
     leftPadding: box.card ? 0 : Style.space(5)
     rightPadding: Style.space(5)
     textFormat: Text.PlainText
-    text: box.title
-    color: box.fg
+    // A frame's chevron follows its title in the border.
+    text: box.title + (box.foldable && !box.card
+      ? "  " + String.fromCodePoint(box.expanded ? 0xF0143 : 0xF0140) : "") // chevron-up/down
+    color: box.hasCursor || (titleLine.containsMouse && !box.card) ? Commons.Color.accent : box.fg
     opacity: box.card ? 0.6 : 1
     font.family: box.theme.fontFamily
     font.pixelSize: Style.font.caption
@@ -63,17 +74,19 @@ Item {
 
   readonly property real titleBottom: box.card ? boxTitle.y + boxTitle.height + Style.space(8) : boxTitle.height + Style.space(6)
 
-  // A card's chevron, and its title line taking the click.
+  // The title's line, taking the click across the box; a card's chevron
+  // ends it.
   MouseArea {
-    visible: box.foldable && box.card
-    readonly property bool keyStop: true
-    function keyActivate() { box.expanded = !box.expanded }
+    id: titleLine
+    enabled: box.foldable
     width: box.width
-    height: boxTitle.y * 2 + boxTitle.height
-    cursorShape: Qt.PointingHandCursor
+    height: box.card ? boxTitle.y * 2 + boxTitle.height : boxTitle.height
+    hoverEnabled: true
+    cursorShape: box.foldable ? Qt.PointingHandCursor : Qt.ArrowCursor
     onClicked: box.expanded = !box.expanded
 
     Text {
+      visible: box.foldable && box.card
       anchors.right: parent.right
       anchors.rightMargin: box.margin
       anchors.verticalCenter: parent.verticalCenter
@@ -86,27 +99,20 @@ Item {
     }
   }
 
-  // The fold line: the summary while folded, and a frame's chevron.
+  // The fold line: the summary while folded.
   Item {
     id: foldLine
     visible: box.showFoldLine
-    // A card's title line takes the keyboard cursor instead.
-    readonly property bool keyStop: !box.card
-    readonly property real keyRingX: Style.space(6)
-    readonly property real keyRingY: Style.space(2)
-    function keyActivate() { box.expanded = !box.expanded }
     x: box.margin
     y: box.titleBottom
     width: box.innerWidth
-    height: visible ? Math.max(summaryText.implicitHeight, frameChevron.implicitHeight) + Style.space(4) : 0
+    height: visible ? summaryText.implicitHeight + Style.space(4) : 0
 
     Text {
       id: summaryText
       anchors.left: parent.left
-      anchors.right: frameChevron.visible ? frameChevron.left : parent.right
-      anchors.rightMargin: Style.space(10)
+      anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      visible: !box.expanded
       textFormat: Text.PlainText
       text: box.summary
       color: box.fg
@@ -114,19 +120,6 @@ Item {
       font.family: box.theme.fontFamily
       font.pixelSize: Style.font.bodySmall
       elide: Text.ElideRight
-    }
-
-    Text {
-      id: frameChevron
-      visible: !box.card
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      textFormat: Text.PlainText
-      text: String.fromCodePoint(box.expanded ? 0xF0143 : 0xF0140) // chevron-up/down
-      color: box.fg
-      opacity: 0.6
-      font.family: box.theme.fontFamily
-      font.pixelSize: Style.font.body
     }
 
     MouseArea {
