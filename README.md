@@ -13,6 +13,29 @@ The panel speaks English, Ukrainian, German, Polish and Japanese: it
 follows Omarchy's language, or the one picked under LANGUAGE in its
 settings. See [Translations](#translations) to add another.
 
+## Contents
+
+- [Connect a station](#connect-a-station)
+  - [From pecron-monitor](#from-pecron-monitor)
+  - [What is stored](#what-is-stored)
+- [Use](#use)
+  - [Ask before shutting down](#ask-before-shutting-down)
+- [If the widget shows Offline](#if-the-widget-shows-offline)
+  - [If the IP changed](#if-the-ip-changed)
+- [Wi-Fi, Bluetooth or the cloud](#wi-fi-bluetooth-or-the-cloud)
+  - [The cloud](#the-cloud)
+- [Session limit](#session-limit)
+- [Command line](#command-line)
+- [Development](#development)
+  - [Translations](#translations)
+- [Vendored code](#vendored-code)
+- [License](#license)
+
+How it works inside, part by part, is in [docs/](docs/roadmap.md):
+[secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md),
+[discovery](docs/03-discovery.md), [transports](docs/04-transports.md) and
+the station's [fields](docs/telemetry-fields.md).
+
 ## Connect a station
 
 You need the station on your Wi-Fi, this computer on the same network, and your
