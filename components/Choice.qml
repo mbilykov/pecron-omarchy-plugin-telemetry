@@ -10,14 +10,18 @@ Rectangle {
   property string hint: ""
   property bool selected: false
   property bool centered: false
+  // Under the panel's keyboard cursor; see KeyCursor.
+  property bool hasCursor: false
+  readonly property bool keyStop: true
   signal picked()
+  function keyActivate() { picked() }
 
   readonly property color accent: Commons.Color.accent
   readonly property color fg: theme.foreground
 
   implicitHeight: choiceText.implicitHeight + Style.space(hint === "" ? 14 : 16)
   color: selected ? Qt.rgba(accent.r, accent.g, accent.b, 0.12)
-    : Qt.rgba(fg.r, fg.g, fg.b, choiceMouse.containsMouse ? 0.08 : 0.04)
+    : Qt.rgba(fg.r, fg.g, fg.b, choiceMouse.containsMouse || hasCursor ? 0.08 : 0.04)
   border.width: 1
   border.color: selected ? accent : theme.border
 

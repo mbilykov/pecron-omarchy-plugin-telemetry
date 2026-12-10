@@ -15,7 +15,11 @@ Item {
   property bool wrapHint: false
   // Room kept clear on the right for a control laid over the row.
   property real trailing: 0
+  // A stop of the panel's keyboard cursor, unless a row around it is one.
+  property bool keyStop: true
+  readonly property real keyRingX: Style.space(6)
   signal toggled()
+  function keyActivate() { toggled() }
 
   readonly property color fg: theme.foreground
 

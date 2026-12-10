@@ -10,8 +10,6 @@ Column {
   id: page
   required property Theme theme
   required property var station
-  // Index into station.outputs of the row under the keyboard cursor, or -1.
-  property int cursorIndex: -1
   // Mains standard from the settings.
   property string grid: Model.DEFAULT_GRID
   // Ids of blocks the settings hide; see Model.PANEL_BLOCKS.
@@ -106,6 +104,7 @@ Column {
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       tooltipText: page.tr.t("common.settings")
+      readonly property bool keyStop: true
       onClicked: page.settingsRequested()
     }
   }
@@ -352,7 +351,8 @@ Column {
         width: parent.width
         output: modelData
         grid: page.grid
-        hasCursor: page.cursorIndex === index
+        // The keyboard cursor starts on the first switch.
+        readonly property bool keyHome: index === 0
       }
     }
   }

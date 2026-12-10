@@ -12,6 +12,8 @@ BorderSurface {
   required property var station
   property string output: ""
   property bool hasCursor: false
+  readonly property bool keyStop: true
+  function keyActivate() { station.requestToggle(output) }
   // Mains standard from the settings, for the bypass voltage warning.
   property string grid: Model.DEFAULT_GRID
 

@@ -20,8 +20,9 @@ Panel {
   property bool settingsOpen: false
   // "shutdown" or "reboot" while the panel asks before it, else "".
   property string powerAsk: ""
-  // Index into stationState.outputs of the row under the keyboard cursor, or -1.
-  property int cursorIndex: -1
+  // The keyboard cursor's stop on the readings page while the settings are
+  // open, to go back to.
+  property Item returnStop: null
 
   // The bar's icons and values turn the theme's green while charging, its
   // yellow at low charge and red, the bar's own urgent colour, near empty;
@@ -40,7 +41,7 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      root.cursorIndex = -1
+      keyCursor.reset()
     } else {
       root.settingsOpen = false
     }
@@ -64,6 +65,13 @@ Panel {
     }
     root.close()
     root.powerAsk = action
+  }
+
+  function reclaimKeys() {
+    Qt.callLater(function() {
+      if (root.opened && settingsPage.visible && !settingsPage.typing && !settingsPage.popupOpen)
+        keyCatcher.forceActiveFocus()
+    })
   }
 
   function runPower(action) {
@@ -221,27 +229,22 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: (setupPage.visible && setupPage.focusItem)
-      || (settingsPage.visible && settingsPage.focusItem) || keyCatcher
+    focusTarget: (setupPage.visible && setupPage.focusItem) || keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(440))
     contentHeight: panel.fittedContentHeight(pageScroll.contentHeight)
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      // The forms' fields need every key, j and k included.
-      blocked: setupPage.visible || (settingsPage.visible && settingsPage.focusItem !== null)
+      // The forms' fields need every key, j and k included, and the
+      // language list its own.
+      blocked: setupPage.visible || (settingsPage.visible && (settingsPage.typing || settingsPage.popupOpen))
 
-      // The settings page is mouse-only for now; arrows and Enter work the
-      // output switches on the readings page.
-      onMoveRequested: function(dx, dy) {
-        if (root.settingsOpen) return
-        if (dy !== 0) root.cursorIndex = dy > 0 ? 1 : 0
-        else if (root.cursorIndex < 0) root.cursorIndex = 0
-      }
-      onActivateRequested: {
-        if (!root.settingsOpen && root.cursorIndex >= 0) stationState.requestToggle(stationState.outputs[root.cursorIndex])
-      }
+      // Arrows and h/j/k/l move the cursor over the page's buttons, switches,
+      // choices and folding blocks; Enter or Space works the one under it.
+      // Setup has its own keys, Tab between its fields.
+      onMoveRequested: function(dx, dy) { keyCursor.move(dx, dy) }
+      onActivateRequested: keyCursor.activate()
       onCloseRequested: {
         if (root.settingsOpen) root.settingsOpen = false
         else root.close()
@@ -259,6 +262,15 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
+
+        // Just far enough for the item under the cursor to show whole.
+        function show(item) {
+          var top = item.mapToItem(pageScroll.contentItem, 0, 0).y - Style.space(8)
+          var bottom = top + item.height + Style.space(16)
+          var most = Math.max(0, pageScroll.contentHeight - pageScroll.height)
+          if (top < pageScroll.contentY) pageScroll.contentY = Math.max(0, top)
+          else if (bottom > pageScroll.contentY + pageScroll.height) pageScroll.contentY = Math.min(most, bottom - pageScroll.height)
+        }
 
         // Down just far enough for an opened block's bottom to show.
         function reveal(item) {
@@ -285,7 +297,6 @@ Panel {
             station: stationState
             grid: widgetPrefs.grid
             hiddenBlocks: widgetPrefs.hiddenBlocks
-            cursorIndex: root.cursorIndex
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }
@@ -298,7 +309,6 @@ Panel {
             station: stationState
             grid: widgetPrefs.grid
             hiddenBlocks: widgetPrefs.hiddenBlocks
-            cursorIndex: root.cursorIndex
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }
@@ -312,6 +322,35 @@ Panel {
           station: stationState
           prefs: widgetPrefs
           onBackRequested: root.settingsOpen = false
+          onMoveRequested: function(dx, dy) {
+            keyCursor.shown = true
+            keyCursor.move(dx, dy)
+          }
+          onCursorRequested: function(item) {
+            keyCursor.place(item)
+            if (item.keyTyping === true && !item.activeFocus) item.forceActiveFocus()
+          }
+          // The keys come back to the key catcher once a field lets them
+          // go or the language list closes, unless the cursor gave them to
+          // the next field.
+          onTypingChanged: if (!typing) root.reclaimKeys()
+          onPopupOpenChanged: if (!popupOpen) root.reclaimKeys()
+        }
+
+        KeyCursor {
+          id: keyCursor
+          scope: pageScroll.contentItem
+          // A text field under the cursor takes the keys; anything else
+          // gives them back to the key catcher.
+          onMoved: function(item) {
+            if (!item) return
+            pageScroll.show(item)
+            if (item.keyTyping === true) {
+              if (!item.activeFocus) item.forceActiveFocus()
+            } else if (!keyCatcher.activeFocus && !settingsPage.popupOpen) {
+              keyCatcher.forceActiveFocus()
+            }
+          }
         }
 
         SetupPage {
@@ -324,10 +363,20 @@ Panel {
         }
       }
 
-      // Another page starts at its top.
+      // Another page starts at its top, its cursor where it starts; back
+      // from the settings, the cursor is on the button that opened them.
       Connections {
         target: root
-        function onSettingsOpenChanged() { pageScroll.contentY = 0 }
+        function onSettingsOpenChanged() {
+          pageScroll.contentY = 0
+          if (root.settingsOpen) {
+            root.returnStop = keyCursor.current
+            keyCursor.jump(null)
+          } else {
+            keyCursor.jump(root.returnStop)
+            root.returnStop = null
+          }
+        }
       }
     }
   }

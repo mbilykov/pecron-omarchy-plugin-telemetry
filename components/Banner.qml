@@ -90,6 +90,7 @@ Rectangle {
     text: banner.actionText
     bordered: true
     enabled: banner.actionEnabled
+    readonly property bool keyStop: true
     foreground: banner.theme.foreground
     fontFamily: banner.theme.fontFamily
     onClicked: banner.actionClicked()

@@ -12,6 +12,11 @@ Column {
   required property var station
   required property var prefs
   signal backRequested()
+  // Up, Down, Tab or Shift+Tab in a text field: the panel's keyboard cursor
+  // moves on, as the key catcher stands aside while a field has the keys.
+  signal moveRequested(int dx, int dy)
+  // The cursor goes to this stop: a field just opened or clicked.
+  signal cursorRequested(Item item)
 
   readonly property var telemetry: station.telemetry
   readonly property color fg: theme.foreground
@@ -23,9 +28,22 @@ Column {
   // The cloud sign-in form, open after ticking "Use the Pecron cloud".
   property bool cloudFormOpen: false
   readonly property bool hasCloud: telemetry.cloud === true
-  // The field that takes the keys while the form is open; Panel.qml then
+  // A field has the keys, or the language list is open: Panel.qml then
   // keeps its key catcher out of the way.
-  readonly property Item focusItem: cloudFormOpen ? (cloudEmail.text === "" ? cloudEmail : cloudPassword) : null
+  readonly property bool typing: cloudEmail.activeFocus || cloudPassword.activeFocus
+  readonly property bool popupOpen: languageList.popupOpen
+
+  // The keys a text field gives to the cursor; Esc closes the form.
+  function fieldKey(event) {
+    if (event.key === Qt.Key_Escape) {
+      page.closeCloudForm()
+      page.cursorRequested(cloudCheck)
+    }
+    else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab) page.moveRequested(0, 1)
+    else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) page.moveRequested(0, -1)
+    else return false
+    return true
+  }
 
   spacing: Style.space(18)
 
@@ -74,6 +92,7 @@ Column {
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       tooltipText: page.tr.t("common.back")
+      readonly property bool keyStop: true
       onClicked: page.backRequested()
     }
   }
@@ -87,8 +106,11 @@ Column {
     width: parent.width
 
     Dropdown {
+      id: languageList
       width: parent.width
       showLabel: false
+      readonly property bool keyStop: true
+      function keyActivate() { open() }
       value: page.prefs.language
       options: [{ value: "system", label: page.tr.t("language.system", page.tr.languageName(page.tr.systemShown)) }]
         .concat(page.tr.languages)
@@ -383,6 +405,7 @@ Column {
     }
 
     CheckRow {
+      id: cloudCheck
       theme: page.theme
       width: parent.width
       label: page.tr.t("prefs.useCloud")
@@ -399,6 +422,8 @@ Column {
         } else {
           page.station.cloudError = ""
           page.cloudFormOpen = true
+          // The cursor and the keys go to the first field once it shows.
+          Qt.callLater(function() { if (page.cloudFormOpen) page.cursorRequested(cloudEmail) })
         }
       }
     }
@@ -415,7 +440,12 @@ Column {
         placeholderText: page.tr.t("common.email")
         inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
         enabled: !page.station.cloudBusy
-        onAccepted: cloudPassword.forceActiveFocus()
+        readonly property bool keyStop: true
+        readonly property bool keyTyping: true
+        Keys.priority: Keys.BeforeItem
+        Keys.onPressed: function(event) { if (page.fieldKey(event)) event.accepted = true }
+        onActiveFocusChanged: if (activeFocus) page.cursorRequested(cloudEmail)
+        onAccepted: page.cursorRequested(cloudPassword)
       }
 
       TextField {
@@ -425,6 +455,11 @@ Column {
         password: true
         placeholderText: page.tr.t("common.password")
         enabled: !page.station.cloudBusy
+        readonly property bool keyStop: true
+        readonly property bool keyTyping: true
+        Keys.priority: Keys.BeforeItem
+        Keys.onPressed: function(event) { if (page.fieldKey(event)) event.accepted = true }
+        onActiveFocusChanged: if (activeFocus) page.cursorRequested(cloudPassword)
         onAccepted: page.signInCloud()
       }
 
@@ -459,6 +494,7 @@ Column {
             foreground: page.fg
             fontFamily: page.theme.fontFamily
             enabled: !page.station.cloudBusy
+            readonly property bool keyStop: true
             onClicked: page.closeCloudForm()
           }
 
@@ -468,6 +504,7 @@ Column {
             foreground: page.fg
             fontFamily: page.theme.fontFamily
             enabled: !page.station.cloudBusy
+            readonly property bool keyStop: true
             onClicked: page.signInCloud()
           }
         }
@@ -521,6 +558,7 @@ Column {
         bordered: true
         foreground: page.confirmForget ? page.theme.warning : page.fg
         fontFamily: page.theme.fontFamily
+        readonly property bool keyStop: true
         onClicked: {
           if (!page.confirmForget) {
             page.confirmForget = true

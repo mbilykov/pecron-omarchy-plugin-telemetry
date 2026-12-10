@@ -22,6 +22,18 @@ Item {
   signal toggled()
   signal levelPicked(int level)
 
+  // One stop for the keyboard cursor: Enter switches the colour, Left and
+  // Right step its level as − and + do.
+  readonly property bool keyStop: true
+  readonly property real keyRingX: Style.space(6)
+  function keyActivate() { toggled() }
+  function keyAdjust(dx) {
+    if (!stepped) return false
+    if (dx < 0 ? level > Model.CHARGE_STEP : level < 100 - Model.CHARGE_STEP)
+      levelPicked(Model.steppedCharge(level, dx < 0 ? -1 : 1))
+    return true
+  }
+
   readonly property color fg: theme.foreground
 
   implicitHeight: check.implicitHeight
@@ -35,6 +47,7 @@ Item {
     wrapHint: true
     checked: row.checked
     last: row.last
+    keyStop: false
     trailing: stepper.width + Style.space(10)
     onToggled: row.toggled()
   }

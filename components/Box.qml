@@ -66,6 +66,8 @@ Item {
   // A card's chevron, and its title line taking the click.
   MouseArea {
     visible: box.foldable && box.card
+    readonly property bool keyStop: true
+    function keyActivate() { box.expanded = !box.expanded }
     width: box.width
     height: boxTitle.y * 2 + boxTitle.height
     cursorShape: Qt.PointingHandCursor
@@ -88,6 +90,11 @@ Item {
   Item {
     id: foldLine
     visible: box.showFoldLine
+    // A card's title line takes the keyboard cursor instead.
+    readonly property bool keyStop: !box.card
+    readonly property real keyRingX: Style.space(6)
+    readonly property real keyRingY: Style.space(2)
+    function keyActivate() { box.expanded = !box.expanded }
     x: box.margin
     y: box.titleBottom
     width: box.innerWidth
