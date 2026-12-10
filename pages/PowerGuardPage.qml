@@ -33,6 +33,48 @@ Column {
 
   spacing: Style.space(18)
 
+  // The keyboard cursor over the buttons, top to bottom: turn off first, go
+  // ahead, cancel. It starts on the first, the safe choice, and skips a
+  // button that is hidden or disabled; the mouse moves it too.
+  property int cursor: 0
+  readonly property var buttons: [offFirstButton, goButton, cancelButton]
+  function usable(index) { return buttons[index].visible && buttons[index].enabled }
+  readonly property int cursorIndex: {
+    for (var step = 0; step < buttons.length; step++) {
+      var index = (cursor + step) % buttons.length
+      if (usable(index)) return index
+    }
+    return -1
+  }
+
+  function moveCursor(direction) {
+    var from = page.cursorIndex < 0 ? 0 : page.cursorIndex
+    for (var step = 1; step <= page.buttons.length; step++) {
+      var index = (from + direction * step + page.buttons.length * step) % page.buttons.length
+      if (page.usable(index)) {
+        page.cursor = index
+        return
+      }
+    }
+  }
+
+  // Up and Down, j and k, Tab and Shift+Tab move the cursor; Enter or Space
+  // presses its button; Esc cancels. True when the key was used.
+  function handleKey(event) {
+    if (event.key === Qt.Key_Escape) {
+      page.cancelRequested()
+    } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab || event.text === "j") {
+      page.moveCursor(1)
+    } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || event.text === "k") {
+      page.moveCursor(-1)
+    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+      if (page.cursorIndex >= 0) page.buttons[page.cursorIndex].clicked()
+    } else {
+      return false
+    }
+    return true
+  }
+
   function switchOffAndProceed() {
     if (page.outputsOn.length === 0) {
       page.proceedRequested()
@@ -46,6 +88,7 @@ Column {
   onVisibleChanged: if (!visible) {
     switchingOff = false
     failed = false
+    cursor = 0
   }
 
   Connections {
@@ -126,8 +169,11 @@ Column {
     spacing: Style.space(8)
 
     Button {
+      id: offFirstButton
       width: parent.width
       visible: page.outputsOn.length > 0 || page.switchingOff
+      hasCursor: page.cursorIndex === 0
+      onHovered: function(isHovered) { if (isHovered && enabled) page.cursor = 0 }
       text: page.switchingOff ? page.tr.t("guard.wait") : page.tr.t("guard." + page.what + ".offFirst")
       iconText: page.switchingOff ? String.fromCodePoint(0xF0450) : "" // refresh
       iconSpinning: page.switchingOff
@@ -141,8 +187,11 @@ Column {
 
     // Hidden while the outputs turn off: the action follows by itself.
     Button {
+      id: goButton
       width: parent.width
       visible: !page.switchingOff
+      hasCursor: page.cursorIndex === 1
+      onHovered: function(isHovered) { if (isHovered) page.cursor = 1 }
       text: page.outputsOn.length > 0 ? page.tr.t("guard." + page.what + ".anyway") : page.tr.t("guard." + page.what + ".go")
       bordered: true
       foreground: page.outputsOn.length > 0 ? page.theme.warning : page.fg
@@ -152,7 +201,10 @@ Column {
     }
 
     Button {
+      id: cancelButton
       width: parent.width
+      hasCursor: page.cursorIndex === 2
+      onHovered: function(isHovered) { if (isHovered) page.cursor = 2 }
       text: page.tr.t("common.cancel")
       bordered: true
       foreground: page.fg

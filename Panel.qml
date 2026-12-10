@@ -333,7 +333,8 @@ Panel {
   }
 
   // The shutdown question, in the middle of the focused screen over a scrim,
-  // as the shell asks for a password. Esc or a click outside cancels.
+  // as the shell asks for a password. The keys move over its buttons; Esc or
+  // a click outside cancels.
   Theme {
     id: dialogTheme
     foreground: Commons.Color.popups.text
@@ -345,6 +346,13 @@ Panel {
     id: powerDialog
     shown: root.powerAsk !== ""
     WlrLayershell.namespace: "michael-pecron-power"
+
+    // The window is made hidden, so the keys item's `focus: true` comes
+    // before the surface is mapped and keys would land nowhere. Take focus
+    // again once it shows; the overlay may map a fresh surface more than once.
+    onVisibleChanged: if (visible) Qt.callLater(function() {
+      if (powerDialog.shown) dialogKeys.forceActiveFocus()
+    })
 
     Rectangle {
       anchors.fill: parent
@@ -369,9 +377,10 @@ Panel {
       MouseArea { anchors.fill: parent }
 
       Item {
+        id: dialogKeys
         anchors.fill: parent
         focus: powerDialog.shown
-        Keys.onEscapePressed: root.powerAsk = ""
+        Keys.onPressed: function(event) { event.accepted = guardPage.handleKey(event) }
       }
 
       PowerGuardPage {

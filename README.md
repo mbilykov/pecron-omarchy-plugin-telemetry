@@ -149,8 +149,10 @@ unticked. They point Shutdown and Reboot at the widget
 there.
 
 If AC or DC is on in the latest reading, a dialog in the middle of the
-focused screen asks: turn the outputs off and then shut down or reboot, go
-ahead anyway, or cancel. Esc or a click outside it cancels. If turning the
+focused screen asks: turn the outputs off and then shut down or reboot, shut
+down or reboot and leave the outputs on, or cancel. Up and Down (or j and k,
+Tab and Shift+Tab) move between the buttons, starting on the first, and Enter
+or Space presses one. Esc or a click outside the dialog cancels. If turning the
 outputs off fails, the dialog shows the reason and asks again. With every
 output off, or the station offline, the action runs right away.
 
