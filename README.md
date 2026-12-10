@@ -24,7 +24,7 @@ only be fetched from the Pecron cloud.
 
    ```bash
    sudo pacman -S --needed python-pycryptodome python-yaml
-   git clone <this repository> ~/.config/omarchy/plugins/michael.pecron
+   git clone https://github.com/mbilykov/pecron-omarchy-plugin-telemetry.git ~/.config/omarchy/plugins/michael.pecron
    omarchy-shell shell rescanPlugins
    omarchy plugin enable michael.pecron --section right
    ```
