@@ -35,7 +35,9 @@ Column {
 
   // The keyboard cursor over the buttons, top to bottom: turn off first, go
   // ahead, cancel. It starts on the first, the safe choice, and skips a
-  // button that is hidden or disabled; the mouse moves it too.
+  // button that is hidden or disabled; the mouse moves it too. The buttons
+  // share one look, so the cursor's highlight is the only thing that marks
+  // one out.
   property int cursor: 0
   readonly property var buttons: [offFirstButton, goButton, cancelButton]
   function usable(index) { return buttons[index].visible && buttons[index].enabled }
@@ -178,7 +180,6 @@ Column {
       iconText: page.switchingOff ? String.fromCodePoint(0xF0450) : "" // refresh
       iconSpinning: page.switchingOff
       bordered: true
-      selected: true
       foreground: page.fg
       fontFamily: page.theme.fontFamily
       enabled: !page.switchingOff && page.station.online
@@ -194,7 +195,7 @@ Column {
       onHovered: function(isHovered) { if (isHovered) page.cursor = 1 }
       text: page.outputsOn.length > 0 ? page.tr.t("guard." + page.what + ".anyway") : page.tr.t("guard." + page.what + ".go")
       bordered: true
-      foreground: page.outputsOn.length > 0 ? page.theme.warning : page.fg
+      foreground: page.fg
       fontFamily: page.theme.fontFamily
       enabled: !page.switchingOff
       onClicked: page.proceedRequested()
