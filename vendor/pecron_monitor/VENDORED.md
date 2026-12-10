@@ -6,8 +6,8 @@ used once, to sign in and fetch a station's key.
 | | |
 |---|---|
 | Source | https://github.com/attractify-logan/pecron-monitor |
-| Version | 0.8.4 |
-| Commit | 438808b |
+| Version | 0.8.7 |
+| Commit | b55d971 |
 | License | MIT, as declared in the upstream README and `pyproject.toml` |
 | Copyright | pecron-monitor authors |
 

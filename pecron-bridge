@@ -735,20 +735,23 @@ def vendored(*names):
 
 def control_payload(control_id, value, ctrl_type):
     """The plain TTLV body of a write. A BOOL rides in the tag's type bits; a
-    number has type 2, then a meta byte (sign, decimals, byte count less one),
-    then its bytes, as _ttlv_parse_fields reads it. Vendored
-    LocalTransport leaves the meta byte out, so the station drops its ENUM
-    writes; AC and DC, being BOOL, never hit that."""
+    number has type 2, then the vendored protocol's encoding: a meta byte
+    (sign, decimals, byte count less one) and its bytes."""
     if ctrl_type.upper() == "BOOL":
         return struct.pack(">H", (control_id << 3) | (1 if value else 0))
-    number = int(value)
-    if not 0 <= number <= 0xFF:
-        raise BridgeError(f"value {number} does not fit one byte")
-    return struct.pack(">HB", (control_id << 3) | 2, 0) + bytes([number])
+    (protocol,) = vendored("protocol")
+    try:
+        number = protocol._ttlv_encode_number(int(value))
+    except ValueError as error:
+        raise BridgeError(str(error)) from error
+    return struct.pack(">H", (control_id << 3) | 2) + number
 
 
 def local_transport_class():
-    """LocalTransport with control_payload for its writes."""
+    """LocalTransport with control_payload for its writes, several in one
+    packet. Unlike the vendored one, a write counts as sent once the station
+    answers at all, without waiting for its 0x7036 result; the confirming
+    reads tell whether it took."""
     local_transport, protocol = vendored("local_transport", "protocol")
 
     class Local(local_transport.LocalTransport):
