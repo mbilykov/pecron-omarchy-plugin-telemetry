@@ -27,6 +27,23 @@ settings switch the mode.
 | Poll interval | 15 s or more | 30 s works | 75 s, 5 min past 1000 requests a day |
 | Switch confirmed by reading | Yes, 4-6 s, on the same session | Yes, 14-19 s | Yes, 10-14 s |
 
+## Write results
+
+Over Wi-Fi and Bluetooth the station answers a write with a 0x7036 result,
+encrypted like any other payload: field 1 is 0 when it took the write. A
+packet of several fields gets one result, within about 0.3 s on the
+F3000LFP, followed by a 0x0014 echo of each written field. A nonzero result
+is reported as a refusal at once, without retries or confirming reads; with
+no result in 8 s, the reads decide. The vendored `_ttlv_write_result_ok`
+reads the result without decrypting it, so the bridge reads it itself
+(pecron-monitor issue #125).
+
+The F3000LFP answers 0 even to writes it should not take: `key_light_us` 9,
+out of its 0-3, was stored as 9, and the read-only `battery_percentage` was
+"accepted" too (written with its own value, so nothing changed). A refusal
+has not been seen from it, so the bridge checks values itself before
+writing (`STATION_SETTINGS`).
+
 ## Bluetooth
 
 Not vendored: pecron-monitor's `ble_transport.py` drives the deprecated
@@ -56,21 +73,7 @@ A session:
 4. Close the socket and drop the link again.
 
 A switch keeps one session from the command to its confirmation: send, then
-read every second until the reading shows the new state.
-
-Over Wi-Fi and Bluetooth the station answers a write with a 0x7036 result,
-encrypted like any other payload: field 1 is 0 when it took the write, one
-result for a packet of several fields, within about 0.3 s on the F3000LFP,
-followed by a 0x0014 echo of each written field. A nonzero result is
-reported as a refusal at once, without retries or confirming reads; with no
-result in 8 s, the reads decide. The vendored `_ttlv_write_result_ok` reads
-the result without decrypting it, so pecron-bridge reads it itself.
-
-The F3000LFP answers 0 even to writes it should not take: `key_light_us` 9,
-out of its 0-3, was stored as 9, and the read-only `battery_percentage` was
-"accepted" too (written with its own value, so nothing changed). A refusal
-has not been seen from it, so the bridge checks values itself before
-writing (`STATION_SETTINGS`). Opening a session
+read every second until the reading shows the new state. Opening a session
 costs about 8 s, so a session per confirming read took about 36 s.
 
 Measured on an F3000LFP at about 3 m: connect 1.5-3 s, handshake 3.5 s, status

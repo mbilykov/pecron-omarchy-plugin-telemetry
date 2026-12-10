@@ -104,7 +104,15 @@ remove them, delete the `email` and `password` lines or the whole file.
 ## Use
 
 - Left click opens the panel, middle click refreshes.
-- Arrow keys and Enter work on the switches.
+- The keyboard works the whole panel. Arrow keys or h/j/k/l move a cursor,
+  marked in the accent colour, over the switches, buttons, choices, checks and
+  folding blocks: Up and Down go row by row, Left and Right along a row.
+  Enter or Space works the one under the cursor. The first key shows the
+  cursor, on the AC switch. On the settings page, Left and Right step a bar
+  colour's level, Enter opens the language list, and the cloud's fields take
+  the keys while the cursor is on them. Esc goes back from the settings, or
+  closes the panel. Tab moves to the next panel on the bar, as elsewhere in
+  Omarchy.
 - Turning AC off always takes a second click within 5 s, because the station
   reads small loads as 0 W. DC asks for one only when it is carrying a load.
 - `omarchy-shell michael.pecron toggle` toggles the panel from a keybinding.
@@ -128,7 +136,9 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `powerGuard` | `false` | Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on. Under COMPUTER in settings; see below. |
 | `hiddenBlocks` | `[]` | Panel blocks left out, from `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
 
-Under the outputs, STATION SETTINGS opens on a click: ECO, buzzer,
+STATS and STATION SETTINGS, under the outputs, open and close on a click on
+their title, or on the summary line they show while closed. STATS has the
+station's energy counters. STATION SETTINGS has ECO, buzzer,
 anti-misoperation, screen dimming, AC charging speed (20-100 %), key
 brightness, when the station turns itself off, and which counter its screen
 shows. Clicks apply at once in the panel and go to the station together 1.5 s
@@ -295,6 +305,8 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `pages/` | The readings pages (`Readings.qml` for layout A2, `FlowReadings.qml` for B1), the settings page and the setup page |
 | `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
 | `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
+| `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run |
+| `docs/` | How each part works and what was measured on the station, starting with the [roadmap](docs/roadmap.md); the station's fields are in [telemetry-fields.md](docs/telemetry-fields.md) |
 
 ### Translations
 

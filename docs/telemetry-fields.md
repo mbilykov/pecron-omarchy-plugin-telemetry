@@ -68,8 +68,11 @@ switches. Several settings go in one write packet, which the station applies
 field by field, BOOL and ENUM alike (tested over Wi-Fi).
 
 Number writes carry a meta byte after the tag (sign, decimals, byte count less
-one), as `_ttlv_parse_fields` reads them. Vendored `LocalTransport` leaves it
-out, so the station drops its ENUM writes; the bridge encodes writes itself.
+one), as `_ttlv_parse_fields` reads them; the bridge encodes them with the
+vendored `_ttlv_encode_number`. pecron-monitor before 0.8.6 left the byte out,
+so the station dropped its ENUM writes. The station stores an ENUM value out
+of its range as it is (`key_light_us` 9 was taken), so the bridge allows only
+the values in `STATION_SETTINGS`; see [write results](04-transports.md#write-results).
 
 | Value | Field | Type | Sample | Description |
 |-------|-------|------|--------|-------------|
