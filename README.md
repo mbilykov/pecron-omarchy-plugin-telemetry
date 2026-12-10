@@ -31,11 +31,12 @@ settings. See [Translations](#translations) to add another.
 - [Session limit](#session-limit)
 - [Command line](#command-line)
 - [Development](#development)
+  - [Rules](#rules)
   - [Translations](#translations)
 - [Vendored code](#vendored-code)
 - [License](#license)
 
-How it works inside, part by part, is in [docs/](docs/roadmap.md):
+How it works inside, part by part, is in `docs/`:
 [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md),
 [discovery](docs/03-discovery.md), [transports](docs/04-transports.md) and
 the station's [fields](docs/telemetry-fields.md).
@@ -333,7 +334,21 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
 | `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
 | `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run |
-| `docs/` | How each part works and what was measured on the station, starting with the [roadmap](docs/roadmap.md); the station's fields are in [telemetry-fields.md](docs/telemetry-fields.md) |
+| `docs/` | How each part works and what was measured on the station: [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md), [discovery](docs/03-discovery.md), [transports](docs/04-transports.md), and the station's fields in [telemetry-fields.md](docs/telemetry-fields.md) |
+
+### Rules
+
+Every change keeps to these:
+
+- Secrets never reach process arguments, logs, the bridge's JSON output or the
+  git repository.
+- The bridge keeps its contract: one JSON object on stdout per run.
+- Every new vendored file is listed in `vendor/pecron_monitor/VENDORED.md`, and
+  vendored code stays unmodified.
+- The station's session limit applies to anything that connects to it. See
+  [Session limit](#session-limit).
+- Switching an output never reports success without a reading that confirms
+  it, whatever the station's write result says.
 
 ### Translations
 
