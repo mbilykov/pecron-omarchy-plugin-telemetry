@@ -89,6 +89,8 @@ Panel {
     strings: widgetStrings
     opened: root.opened
     pollSeconds: widgetPrefs.pollSeconds
+    grid: widgetPrefs.grid
+    onConnected: suggested => widgetPrefs.save({ gridVoltage: suggested })
   }
 
   Preferences {

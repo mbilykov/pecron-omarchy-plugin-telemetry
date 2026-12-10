@@ -1,0 +1,100 @@
+{
+  "about": [
+    "Spec-sheet ratings per Pecron model, read by pecron-bridge. The station reports none of them.",
+    "rated_w is the inverter's continuous output and peak_w its surge, in watts. ac_in_max_w and pv_in_max_w are the most the AC inlet and the main solar port take. nominal_v is the pack's voltage, capacity_wh its rated energy.",
+    "Fields under \"120\" and \"230\" are for that version of the station; the rest are the same on both. A field left out is one the spec sheet does not give.",
+    "capacity_wh overrides the vendored BATTERY_CAPACITY_WH. docs/station-specs.md has the table, with each inferred figure marked."
+  ],
+  "sources": {
+    "120": "https://www.pecron.com",
+    "230": "https://eu.pecron.com",
+    "read": "2026-12-10"
+  },
+  "aliases": {
+    "E3600": "E3600LFP"
+  },
+  "models": {
+    "E300LFP": {
+      "rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
+      "120": {"ac_in_max_w": 300},
+      "notes": ["Sold on the 120 V store only."]
+    },
+    "E500LFP": {
+      "rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
+      "120": {"ac_in_max_w": 500},
+      "230": {"ac_in_max_w": 500}
+    },
+    "E600LFP": {
+      "rated_w": 1200, "pv_in_max_w": 400,
+      "230": {"ac_in_max_w": 400},
+      "notes": ["Sold on the 230 V store only. No pack voltage given."]
+    },
+    "E1000LFP": {
+      "rated_w": 1800, "peak_w": 3000, "pv_in_max_w": 600, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 1000},
+      "230": {"ac_in_max_w": 1000}
+    },
+    "E1500LFP": {
+      "rated_w": 2200, "peak_w": 4400, "pv_in_max_w": 1000, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 1400},
+      "230": {"ac_in_max_w": 700},
+      "notes": [
+        "nominal_v inferred: no pack voltage given; 51.2 V because it takes Pecron's 48 V expansion batteries.",
+        "230 V AC input as the page gives it, \"Mains (700W)\", half the 120 V figure."
+      ]
+    },
+    "E2400LFP": {
+      "rated_w": 2400, "peak_w": 4000, "pv_in_max_w": 700, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 1800},
+      "230": {},
+      "notes": [
+        "Solar is the GX16 port; the DC5521 input adds 100 W, the 800 W the 230 V page gives for both.",
+        "The 230 V page gives no AC input."
+      ]
+    },
+    "E3600LFP": {
+      "rated_w": 3600, "peak_w": 7000, "pv_in_max_w": 2400, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 3200},
+      "230": {"ac_in_max_w": 1800},
+      "notes": [
+        "nominal_v inferred: no pack voltage given; 51.2 V because it takes Pecron's 48 V expansion batteries.",
+        "peak_w and pv_in_max_w from the 120 V page, taken to be the same at 230 V.",
+        "120 V AC input with the 30 A cable; 1800 W with the 15 A one.",
+        "230 V AC input from the spec line, \"1800W Max\", though the description also mentions 3200 W."
+      ]
+    },
+    "E3800LFP": {
+      "rated_w": 4200, "pv_in_max_w": 3000, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 3200},
+      "230": {"ac_in_max_w": 3200},
+      "notes": ["120 V AC input with the 30 A cable; 1800 W with the 15 A one. No surge given."]
+    },
+    "F1000LFP": {
+      "rated_w": 1500, "peak_w": 3000, "pv_in_max_w": 600, "capacity_wh": 960,
+      "120": {"ac_in_max_w": 1000},
+      "230": {"ac_in_max_w": 1000},
+      "notes": ["960 Wh on both stores, where the vendored table has 1004. No pack voltage given."]
+    },
+    "F2000LFP": {
+      "rated_w": 2400, "peak_w": 3000, "pv_in_max_w": 1200, "capacity_wh": 1920,
+      "120": {"ac_in_max_w": 1800},
+      "notes": ["Sold on the 120 V store only, and missing from the vendored table. No pack voltage given."]
+    },
+    "F3000LFP": {
+      "rated_w": 3600, "peak_w": 4500, "pv_in_max_w": 1600, "nominal_v": 51.2,
+      "120": {"ac_in_max_w": 1800},
+      "230": {"ac_in_max_w": 2200},
+      "notes": ["Checked against a real station at 230 V."]
+    },
+    "F5000LFP": {
+      "nominal_v": 51.2,
+      "120": {"rated_w": 7200, "ac_in_max_w": 3600, "pv_in_max_w": 6400},
+      "notes": [
+        "Sold on the 120 V store only; a 230 V version may be built differently, so its ratings are left out.",
+        "nominal_v inferred: no pack voltage given; 51.2 V because it takes Pecron's 48 V expansion batteries.",
+        "7200 W is both phases at 240 V; each 120 V phase gives 3600 W.",
+        "The solar ports take 6400 W only with an extra battery, 5800 W on their own."
+      ]
+    }
+  }
+}

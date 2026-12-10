@@ -114,7 +114,7 @@
         "key": "gridVoltage",
         "type": "enum",
         "label": "Grid voltage",
-        "description": "Mains standard, for the low and high voltage warnings in bypass.",
+        "description": "Mains standard, for the low and high voltage warnings in bypass and the station's spec-sheet ratings. Set from the account region when a station connects.",
         "defaultValue": "230",
         "options": [
           {

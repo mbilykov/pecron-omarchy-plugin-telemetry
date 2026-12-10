@@ -1,7 +1,7 @@
 # Station specs
 
-The ratings the bridge knows for each Pecron model, from `MODEL_SPECS` in
-`pecron-bridge` and `BATTERY_CAPACITY_WH` in
+The ratings the bridge knows for each Pecron model, from
+[`station-specs.json`](../station-specs.json) and `BATTERY_CAPACITY_WH` in
 `vendor/pecron_monitor/constants.py`. No station reports any of them: they
 come from the spec sheets, so they say what a model is rated for, not what one
 station measures.
@@ -16,8 +16,8 @@ Read from the product pages on 2026-12-10:
 - **230 V:** [eu.pecron.com](https://eu.pecron.com), the European store
   (de.pecron.com is the same store).
 
-Which column a station gets is set by `grid` in `config.yaml`, or else by its
-account region. See [Grid](telemetry-fields.md#grid).
+Which column a station gets is set by GRID in the panel's settings, which
+starts from the account region. See [Grid](telemetry-fields.md#grid).
 
 ## Table
 
@@ -83,3 +83,12 @@ bridge reports nothing.
   known.
 
 Only the F3000LFP, 230 V, has been checked against a real station.
+
+## Adding a model
+
+Add it under `models` in `station-specs.json`, keyed by the station's name
+with the spaces taken out and in capitals, as the Pecron app shows it:
+`E3600LFP`. Fields the same on both versions go at the top, the AC input under
+`"120"` and `"230"`. Leave out a field the spec sheet does not give, and say in
+`notes` where a figure came from if it is not plainly on the page. A station
+that names itself differently goes under `aliases`. Then update the table here.

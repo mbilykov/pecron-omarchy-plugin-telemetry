@@ -13,6 +13,13 @@ Item {
   // The widget's Strings, for the switches' state lines.
   property var strings: null
   property bool opened: false
+  // The panel's Grid voltage, "230" or "110": the bridge picks the station's
+  // spec-sheet ratings for it.
+  property string grid: Model.DEFAULT_GRID
+
+  // A station was just connected; suggested is the Grid voltage its account
+  // region suggests, for the panel to save.
+  signal connected(string suggested)
 
   // A single missed session is routine: the station refuses bursts of them.
   readonly property int offlineAfterFailures: 2
@@ -70,7 +77,7 @@ Item {
   }
 
   function bridgeCommand(args) {
-    return [station.bridgePath].concat(args)
+    return [station.bridgePath, "--grid", station.grid].concat(args)
   }
 
   function refresh() {
@@ -126,9 +133,10 @@ Item {
   function setupFinished(raw) {
     station.skipPoll = pollProc.running
     station.failures = 0
-    applyResult(raw)
+    var result = applyResult(raw)
     station.configured = true
     station.errorText = ""
+    if (result.grid) station.connected(Model.gridSetting(result.grid))
   }
 
   // Removes the config and the station's key; see `pecron-bridge forget`.
@@ -288,6 +296,10 @@ Item {
     if (pollProc.running) station.pollAgain = true
     else station.refresh()
   }
+
+  // The ratings come with the reading, so a new grid takes a fresh one. Only
+  // once there is a station to read.
+  onGridChanged: if (station.configured && station.updatedAt > 0) station.settingsChanged()
 
   // Sent when a switch the panel asked for is done, ok or not.
   signal switchFinished(bool ok)

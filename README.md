@@ -95,9 +95,7 @@ cd ~/.config/omarchy/plugins/michael.pecron
 
 Setup writes `~/.config/pecron/config.yaml` with mode 600. It holds the
 station's IP, name, device and product keys, region and control map, and the
-name of the secret store, but not your account email or password. An optional
-`grid: 230` or `grid: 120` picks the spec-sheet ratings for that mains; it
-defaults to 120 for the `na` region and 230 elsewhere.
+name of the secret store, but not your account email or password.
 
 The station's `auth_key` gives control of the station on your network, so it goes
 to an encrypted secret store instead, the first one available that encrypts:
@@ -157,7 +155,7 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `language` | `"system"` | `system` follows Setup > Language, falling back to English for a language with no translation; a code such as `en` or `uk` picks the file `i18n/<code>.json`. |
 | `layout` | `"a2"` | Panel layout: `a2`, Battery first, or `flow`, the power flow from sources through the battery to the outlets (design B1). Any other value shows A2. |
 | `powerUnit` | `"W"` | `W` or `kW`, for the bar and the samples in settings. |
-| `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning. |
+| `gridVoltage` | `"230"` | Mains standard: `230` for 220–230 V, `110` for 110–120 V. Sets the normal voltage band, 207–253 V or 99–127 V, outside which bypass shows a warning, and picks the station's [specs](docs/station-specs.md) for that version of it. Set from the account region when a station connects: `110` for North America, `230` elsewhere. |
 | `barItems` | `["soc", "time"]` | What the bar shows, from `soc`, `time`, `power`, `energy` and `runtime`, left to right in this order. Ticking one in settings adds it on the right. An empty list leaves the icon. |
 | `chargingColor` | `true` | The bar's icons and values turn the theme's green while the station charges. Under BAR COLOURS in settings. |
 | `lowChargeColor` | `true` | The bar's icons and values turn the theme's yellow at `lowCharge` and below, unless the station is charging. |

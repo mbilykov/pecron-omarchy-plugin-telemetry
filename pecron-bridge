@@ -215,57 +215,13 @@ STATION_SETTINGS = {
 # so vendored FAULT_ALARM_LABELS, for a WB12200, does not fit an F3000.
 FAULT_CODE = "FAULT_ALARM_ENUM"
 PROTECTION_STATUS = 5
-# Ratings from the spec sheet, per model, in watts. The station reports none of
-# them. rated_w is the inverter's continuous output, peak_w its surge, and the
-# input limits are for the AC inlet and the XT60 solar port. A field left out,
-# or None, is one the sheet does not give.
-#
-# A station is sold in a 120 V version (North America) and a 230 V one
-# (Europe and elsewhere), and the AC inlet takes different power on each. The
-# fields that differ go under "120" and "230"; the rest are the same on both.
-# A model sold on one grid only has just that one: on the other its
-# ac_in_max_w is unknown. The 120 V figures are from the product pages on
-# pecron.com, the 230 V ones from eu.pecron.com, both read 2026-12-10;
-# ac_in_max_w is the most the inlet takes, with the 30 A cable where there is
-# one. nominal_v is 51.2 where the page says so, or where the station takes
-# Pecron's 48 V expansion batteries.
-#
-# capacity_wh here overrides vendored BATTERY_CAPACITY_WH: F1000LFP is 960 Wh
-# on both sites, not 1004, and F2000LFP is missing there. docs/station-specs.md
-# has the whole table, with what was inferred rather than read.
-MODEL_SPECS = {
-    "F1000LFP": {"rated_w": 1500, "peak_w": 3000, "pv_in_max_w": 600, "capacity_wh": 960,
-                 "120": {"ac_in_max_w": 1000}, "230": {"ac_in_max_w": 1000}},
-    "F2000LFP": {"rated_w": 2400, "peak_w": 3000, "pv_in_max_w": 1200, "capacity_wh": 1920,
-                 "120": {"ac_in_max_w": 1800}},
-    "F3000LFP": {"rated_w": 3600, "peak_w": 4500, "pv_in_max_w": 1600, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 1800}, "230": {"ac_in_max_w": 2200}},
-    # 7200 W is both phases at 240 V; each 120 V phase gives 3600 W. The XT60
-    # ports take 6400 W only with an extra battery, 5800 W on their own.
-    "F5000LFP": {"nominal_v": 51.2,
-                 "120": {"rated_w": 7200, "ac_in_max_w": 3600, "pv_in_max_w": 6400}},
-    "E300LFP": {"rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
-                "120": {"ac_in_max_w": 300}},
-    "E500LFP": {"rated_w": 600, "pv_in_max_w": 100, "nominal_v": 19.2,
-                "120": {"ac_in_max_w": 500}, "230": {"ac_in_max_w": 500}},
-    "E600LFP": {"rated_w": 1200, "pv_in_max_w": 400,
-                "230": {"ac_in_max_w": 400}},
-    "E1000LFP": {"rated_w": 1800, "peak_w": 3000, "pv_in_max_w": 600, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 1000}, "230": {"ac_in_max_w": 1000}},
-    "E1500LFP": {"rated_w": 2200, "peak_w": 4400, "pv_in_max_w": 1000, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 1400}, "230": {"ac_in_max_w": 700}},
-    # Solar is the GX16 port; the DC5521 adds 100 W, for the 800 W of the 230 V
-    # page. That page gives no AC input.
-    "E2400LFP": {"rated_w": 2400, "peak_w": 4000, "pv_in_max_w": 700, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 1800}, "230": {}},
-    "E3600LFP": {"rated_w": 3600, "peak_w": 7000, "pv_in_max_w": 2400, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 3200}, "230": {"ac_in_max_w": 1800}},
-    "E3800LFP": {"rated_w": 4200, "pv_in_max_w": 3000, "nominal_v": 51.2,
-                 "120": {"ac_in_max_w": 3200}, "230": {"ac_in_max_w": 3200}},
-}
-# Some stations name themselves without the LFP.
-MODEL_SPECS["E3600"] = MODEL_SPECS["E3600LFP"]
+# Spec-sheet ratings per model, for the 120 V and 230 V versions of each. The
+# station reports none of them. See station-specs.json for the fields.
+SPECS_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "station-specs.json")
 GRIDS = ("120", "230")
+# The panel's Grid voltage setting, which --grid takes, and the version of the
+# station's specs each one picks.
+GRID_SETTINGS = {"110": "120", "230": "230"}
 SPEC_FIELDS = ("rated_w", "peak_w", "ac_in_max_w", "pv_in_max_w", "nominal_v")
 # The output sensor reads small loads as 0 W, so charge direction comes from the
 # pack current. Below this many amps either way the pack counts as idle.
@@ -567,21 +523,32 @@ def model_key(name):
     return "".join(str(name or "").split()).upper()
 
 
-def grid(device):
-    """The station's mains, "120" or "230": grid in the config, or else from
-    the account region, 120 V in North America and 230 V elsewhere."""
-    chosen = str(device.get("grid") or "").strip().removesuffix("V").strip()
-    if chosen in GRIDS:
-        return chosen
-    return "120" if (device.get("region") or "na") == "na" else "230"
+def region_grid(region):
+    """The Grid voltage setting a station's account region suggests: 110 in
+    North America, 230 elsewhere. The panel sets it when a station connects."""
+    return "110" if (region or "na") == "na" else "230"
 
 
-def model_specs(key, grid):
-    """The MODEL_SPECS ratings of a model on this grid, as a flat dict."""
-    specs = MODEL_SPECS.get(key, {})
-    flat = {field: value for field, value in specs.items() if field not in GRIDS}
-    flat.update(specs.get(grid, {}))
-    return flat
+def spec_grid(setting, device):
+    """Which version of the specs to use, "120" or "230": the panel's Grid
+    voltage setting, or else the one the account region suggests."""
+    return GRID_SETTINGS.get(setting) or GRID_SETTINGS[region_grid(device.get("region"))]
+
+
+def model_specs(key, grid, path=SPECS_FILE):
+    """A model's ratings on this grid from station-specs.json, as a flat dict
+    of SPEC_FIELDS and capacity_wh. Empty for a model not listed, or when the
+    file can't be read: the station then reports without them."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            table = json.load(handle)
+        key = table.get("aliases", {}).get(key, key)
+        specs = table.get("models", {}).get(key) or {}
+        merged = {**specs, **(specs.get(grid) or {})}
+    except (OSError, ValueError, AttributeError) as error:
+        print(f"pecron-bridge: cannot read {path}: {error}", file=sys.stderr)
+        return {}
+    return {field: merged[field] for field in (*SPEC_FIELDS, "capacity_wh") if field in merged}
 
 
 def snapshot(kv, extract_soc, extract_power, model=None):
@@ -1474,7 +1441,7 @@ class Station:
     """One device, opened with a fresh session for every exchange."""
 
     @classmethod
-    def from_config(cls, config_path):
+    def from_config(cls, config_path, grid=None):
         if not os.path.exists(config_path):
             raise NotConfigured("no station connected yet")
         device = read_yaml(load_yaml(), config_path)
@@ -1483,11 +1450,12 @@ class Station:
             missing.append(" or ".join(ADDRESS_FIELDS))
         if missing:
             raise BridgeError(f"{config_path} is missing {', '.join(missing)}")
-        return cls(device, read_auth_key(config_path, device), config_path=config_path)
+        return cls(device, read_auth_key(config_path, device), config_path=config_path, grid=grid)
 
-    def __init__(self, device, auth_key, modes=None, config_path=None):
+    def __init__(self, device, auth_key, modes=None, config_path=None, grid=None):
         """modes limits the transports, such as ("wifi",) for a network search.
-        The cloud needs config_path, for the account in the secret store."""
+        The cloud needs config_path, for the account in the secret store. grid
+        is the panel's Grid voltage setting, "110" or "230", for the specs."""
         local_transport, constants, monitor_data = vendored(
             "local_transport", "constants", "monitor_data"
         )
@@ -1502,7 +1470,7 @@ class Station:
         key = model_key(device.get("name"))
         self.model = {
             "capacity_wh": rounded(BATTERY_CAPACITY_WH.get(key)),
-            **model_specs(key, grid(device)),
+            **model_specs(key, spec_grid(grid, device)),
         }
         self.extract_power = extract_power
         self.extract_soc = extract_soc
@@ -2292,6 +2260,9 @@ class Setup:
             "lan_ip": device.get("lan_ip"),
             "bluetooth": bool(device.get("ble_address")),
             "cloud": bool(device.get("cloud")),
+            # The panel sets its Grid voltage from this once, when the
+            # station connects; the user may change it after.
+            "grid": region_grid(region_id),
             **reading,
         }
 
@@ -2615,7 +2586,7 @@ def run(args):
     logging.disable(logging.CRITICAL)
     if args.command == "setup":
         return Setup(config).run(read_request())
-    station = Station.from_config(config)
+    station = Station.from_config(config, args.grid)
     with session_lock():
         if args.command == "set":
             result = station.apply(args.outputs, args.state == "on")
@@ -2632,6 +2603,9 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description="Pecron local bridge")
     parser.add_argument("--config", default=DEFAULT_CONFIG)
+    parser.add_argument("--grid", choices=sorted(GRID_SETTINGS),
+                        help="the panel's Grid voltage, for the spec-sheet ratings; "
+                             "from the account region when left out")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     setter = commands.add_parser("set")
