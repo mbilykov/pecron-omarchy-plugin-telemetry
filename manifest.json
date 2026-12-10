@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "michael.pecron",
   "name": "Pecron",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "michael",
-  "description": "Pecron power station telemetry and AC/DC output control over the local network",
+  "description": "Pecron power station telemetry and AC/DC output control over Wi-Fi, Bluetooth or the Pecron cloud",
   "kinds": [
     "bar-widget"
   ],
