@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
 
@@ -26,6 +27,7 @@ Row {
     model: figure.parts
 
     Row {
+      id: part
       required property var modelData
       required property int index
       rightPadding: index < figure.parts.length - 1 ? Style.space(8) : 0
@@ -33,7 +35,7 @@ Row {
       Text {
         id: number
         textFormat: Text.PlainText
-        text: String(modelData.value)
+        text: String(part.modelData.value)
         color: figure.theme.foreground
         font.family: figure.theme.fontFamily
         font.pixelSize: figure.numberSize
@@ -43,7 +45,7 @@ Row {
       Text {
         anchors.baseline: number.baseline
         textFormat: Text.PlainText
-        text: modelData.unit
+        text: part.modelData.unit
         color: figure.theme.foreground
         font.family: figure.theme.fontFamily
         font.pixelSize: figure.unitSize

@@ -1,5 +1,6 @@
 # The tests and lint, on every push to a branch and every pull request. They
-# need no station, cloud account or shell; see Tests in the README. A tag
+# need no station or cloud account; the QML is checked against the shell's
+# modules from Omarchy's repository. See Tests in the README. A tag
 # runs nothing: its commit was already tested when its branch was pushed.
 name: Tests
 
@@ -41,8 +42,16 @@ jobs:
     runs-on: ubuntu-latest
     # Ubuntu's Qt is too old for the plugin's QML; Arch has the Qt Omarchy runs.
     container: archlinux:latest
+    env:
+      # The Omarchy release whose shell modules the QML is checked against:
+      # the one the plugin is tried on. Raise it with the shell.
+      OMARCHY_REF: v4.6.1
     steps:
       - uses: actions/checkout@v7
-      - run: pacman -Syu --noconfirm --needed qt6-declarative
-      # .qmllint.ini says which checks need the shell and are left out.
-      - run: /usr/lib/qt6/bin/qmllint $(find . -name '*.qml' -not -path './vendor/*')
+      - run: pacman -Syu --noconfirm --needed qt6-declarative quickshell git
+      # The shell's own modules (qs.Commons, qs.Ui) from Omarchy's repository.
+      - run: |
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$OMARCHY_REF" --filter=blob:none --sparse \
+            https://github.com/basecamp/omarchy.git "$RUNNER_TEMP/omarchy"
+          git -C "$RUNNER_TEMP/omarchy" sparse-checkout set shell
+      - run: OMARCHY_SHELL="$RUNNER_TEMP/omarchy/shell" tests/qmllint.sh

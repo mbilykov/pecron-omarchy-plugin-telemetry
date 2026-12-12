@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
@@ -185,6 +186,7 @@ Box {
         model: block.geometry.acMarks
 
         Item {
+          id: mark
           required property var modelData
           readonly property color markColor: modelData.back ? block.inColor : block.outColor
           x: Math.round(modelData.x)
@@ -200,7 +202,7 @@ Box {
             x: -width / 2 + 0.5
             y: plot.height - height + Style.space(2)
             textFormat: Text.PlainText
-            text: modelData.back ? "▲" : "▼"
+            text: mark.modelData.back ? "▲" : "▼"
             color: parent.markColor
             font.family: block.theme.fontFamily
             font.pixelSize: Style.font.caption
@@ -351,20 +353,21 @@ Box {
       ]
 
       Row {
+        id: legendItem
         required property var modelData
-        visible: modelData.shown
+        visible: legendItem.modelData.shown
         spacing: Style.space(6)
 
         Rectangle {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(10)
           height: width
-          color: modelData.color
+          color: legendItem.modelData.color
         }
 
         Text {
           textFormat: Text.PlainText
-          text: modelData.text
+          text: legendItem.modelData.text
           color: block.fg
           opacity: 0.6
           font.family: block.theme.fontFamily

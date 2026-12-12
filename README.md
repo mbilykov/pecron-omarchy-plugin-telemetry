@@ -418,14 +418,16 @@ Every change keeps to these:
 python -m pytest tests        # the bridge; needs python-pytest
 node --test tests/*.test.mjs  # Model.js and the translations; needs Node.js 18 or later
 ruff check .                  # lint, with ruff 0.16 and ruff.toml; vendor/ is left out
-/usr/lib/qt6/bin/qmllint $(git ls-files '*.qml')  # QML; needs qt6-declarative
+tests/qmllint.sh              # QML; needs qt6-declarative, Quickshell and the Omarchy shell
 ```
 
-`.qmllint.ini` leaves out the QML checks that only report what qmllint cannot
-resolve without the shell, such as `qs.Commons` and the `Style` singleton, so
-syntax, JavaScript and the plugin's own files are what it checks. GitHub
+`tests/qmllint.sh` checks the QML against the shell's own modules
+(`qs.Commons`, `qs.Ui`), from the installed shell or the one `OMARCHY_SHELL`
+names, and Quickshell, as the shell checks itself. `.qmllint.ini` leaves out
+one check, which reports only what qmllint cannot see; it says why. GitHub
 Actions runs all four on every push and pull request
-(`.github/workflows/tests.yml`). They need no station, cloud account or shell. The bridge tests run every
+(`.github/workflows/tests.yml`), with the shell from Omarchy's repository at
+the release the workflow names. They need no station or cloud account. The bridge tests run every
 product's TSL from `tests/fixtures/products.json` through the same steps as
 connecting a station, then check the settings, switches and readings it
 gives; the `Model.js` tests run its helpers over the real catalogs in

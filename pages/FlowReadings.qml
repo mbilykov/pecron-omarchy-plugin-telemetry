@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
 import qs.Ui
@@ -367,13 +368,14 @@ Column {
         model: Model.powerBalance(page.tr, page.telemetry)
 
         Item {
+          id: balance
           required property var modelData
           required property int index
           width: balanceRow.width / 4
           implicitHeight: balanceCell.implicitHeight + Style.space(20)
 
           Rectangle {
-            visible: index > 0
+            visible: balance.index > 0
             width: 1
             height: parent.height
             color: page.theme.faint
@@ -391,7 +393,7 @@ Column {
             Text {
               width: parent.width
               textFormat: Text.PlainText
-              text: modelData.label
+              text: balance.modelData.label
               color: page.fg
               opacity: 0.6
               font.family: page.theme.fontFamily
@@ -403,9 +405,9 @@ Column {
             Text {
               width: parent.width
               textFormat: Text.PlainText
-              text: Model.isNumber(modelData.w) ? Model.signed(page.tr, modelData.w) + " " + Model.unitLabel(page.tr, "W") : "—"
+              text: Model.isNumber(balance.modelData.w) ? Model.signed(page.tr, balance.modelData.w) + " " + Model.unitLabel(page.tr, "W") : "—"
               color: page.fg
-              opacity: modelData.w ? 1 : 0.55
+              opacity: balance.modelData.w ? 1 : 0.55
               font.family: page.theme.fontFamily
               font.pixelSize: Style.font.body
               font.bold: true

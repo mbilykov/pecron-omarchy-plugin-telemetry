@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -51,7 +52,7 @@ Panel {
   // guard is on; see `pecron-bridge power-guard`. With an output on, a
   // dialog in the middle of the focused screen asks first; else the action
   // runs at once.
-  ShellIpc {
+  Commons.ShellIpc {
     target: "michael.pecron.power"
 
     function ask(action: string): void { root.askPower(action) }
@@ -162,13 +163,14 @@ Panel {
         model: textButton.parts
 
         Row {
+          id: part
           required property var modelData
           spacing: Math.round(textButton.fontSize * 0.3)
 
           Text {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: modelData.icon
+            text: part.modelData.icon
             color: root.chargeLevel !== "" ? root.chargeColor : textButton.foreground
             font.family: textButton.fontFamily
             font.pixelSize: textButton.fontSize
@@ -178,7 +180,7 @@ Panel {
           Text {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: modelData.text
+            text: part.modelData.text
             color: root.chargeLevel !== "" ? root.chargeColor : textButton.foreground
             font.family: textButton.fontFamily
             font.pixelSize: textButton.fontSize
