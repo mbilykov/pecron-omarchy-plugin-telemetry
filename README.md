@@ -201,9 +201,11 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `criticalCharge` | `10` | Charge in percent where the red starts, 5 to 95 in steps of 5. |
 | `powerGuard` | `false` | Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on. Under COMPUTER in settings; see below. |
 | `hiddenBlocks` | `[]` | Panel blocks left out, from `chart`, `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
+| `openBlocks` | `["chart"]` | Panel blocks left open, from the same ids. Saved when a block is opened or folded, so it stays as it was left, across restarts too. |
 
 CHARGE, STATS and STATION SETTINGS, under the outputs, open and close on a
-click on their title, or on the summary line they show while closed. CHARGE
+click on their title, or on the summary line they show while closed, and
+stay as they were left. CHARGE
 charts the charge over the last hour, shades the time on battery, and draws
 a dashed forecast for the next half hour at the present rate. STATS shows
 energy in and out, net, time on battery and full charges for today, the

@@ -5,8 +5,8 @@ import "../Model.js" as Model
 // Energy in and out, and time on battery, for a period picked above them:
 // today, the last 7 days and all the widget has tracked, from its own
 // record (the bridge's history), or the station's own counters, all time
-// and this session side by side. Folded to one line of today's totals by
-// default: a click on that line opens it.
+// and this session side by side. Folds to one line of today's totals; the
+// page keeps it open or folded across restarts.
 Box {
   id: block
   required property var station
@@ -22,12 +22,6 @@ Box {
   foldable: true
   summary: Model.statsSummary(block.tr, block.energy, block.history)
   title: block.tr.t("stats.title")
-
-  // Folded again whenever the panel closes, so it opens on the summary.
-  Connections {
-    target: block.station
-    function onOpenedChanged() { if (!block.station.opened) block.expanded = false }
-  }
 
   Row {
     id: periodRow

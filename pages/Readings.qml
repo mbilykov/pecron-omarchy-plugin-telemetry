@@ -14,7 +14,11 @@ Column {
   property string grid: Model.DEFAULT_GRID
   // Ids of blocks the settings hide; see Model.PANEL_BLOCKS.
   property var hiddenBlocks: []
+  // Ids of the blocks left open; see Model.openBlocks.
+  property var openBlocks: Model.DEFAULT_OPEN_BLOCKS
   signal settingsRequested()
+  // A block was opened or folded, for the settings to keep.
+  signal blockFolded(string id, bool open)
   // A folding block opened: the panel scrolls it into view.
   signal revealRequested(Item item)
 
@@ -365,7 +369,11 @@ Column {
     width: parent.width
     theme: page.theme
     station: page.station
-    onExpandedChanged: if (expanded) page.revealRequested(chargeChart)
+    expanded: page.openBlocks.indexOf("chart") >= 0
+    onExpandedChanged: {
+      page.blockFolded("chart", expanded)
+      if (expanded) page.revealRequested(chargeChart)
+    }
   }
 
   StationStats {
@@ -374,7 +382,11 @@ Column {
     width: parent.width
     theme: page.theme
     station: page.station
-    onExpandedChanged: if (expanded) page.revealRequested(stationStats)
+    expanded: page.openBlocks.indexOf("stats") >= 0
+    onExpandedChanged: {
+      page.blockFolded("stats", expanded)
+      if (expanded) page.revealRequested(stationStats)
+    }
   }
 
   StationSettings {
@@ -383,6 +395,10 @@ Column {
     width: parent.width
     theme: page.theme
     station: page.station
-    onExpandedChanged: if (expanded) page.revealRequested(stationSettings)
+    expanded: page.openBlocks.indexOf("station_settings") >= 0
+    onExpandedChanged: {
+      page.blockFolded("station_settings", expanded)
+      if (expanded) page.revealRequested(stationSettings)
+    }
   }
 }

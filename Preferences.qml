@@ -34,6 +34,8 @@ QtObject {
   // on; Panel.qml keeps the menu's rows in step with it.
   readonly property bool powerGuard: host.setting("powerGuard", false) === true
   readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
+  // Ids of the blocks left open; see Model.openBlocks.
+  readonly property var openBlocks: Model.openBlocks(host.setting("openBlocks", Model.DEFAULT_OPEN_BLOCKS))
 
   // Applied locally first so the panel redraws on the click itself; the
   // shell.json write comes back through the bar as the same value. Without a
@@ -57,6 +59,11 @@ QtObject {
 
   function toggleBarItem(id) {
     save({ barItems: Model.toggledIds(prefs.barItems, id) })
+  }
+
+  function setBlockOpen(id, open) {
+    if ((prefs.openBlocks.indexOf(id) >= 0) !== open)
+      save({ openBlocks: Model.blocksWith(prefs.openBlocks, id, open) })
   }
 
   function toggleBlock(id) {

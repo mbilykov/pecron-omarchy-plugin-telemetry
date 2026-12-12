@@ -28,7 +28,6 @@ Box {
   readonly property color shade: Qt.rgba(block.theme.warning.r, block.theme.warning.g, block.theme.warning.b, 0.2)
 
   foldable: true
-  expanded: true
   title: block.theme.strings.t("chart.title")
   summary: Model.chartSummary(block.theme.strings, block.telemetry, block.station.online, block.station.now)
 

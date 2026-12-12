@@ -272,3 +272,12 @@ test("losses wait for enough charges", () => {
 test("the chart block is one the settings can hide", () => {
   assert.deepEqual(Model.hiddenBlocks(["chart", "nope"]), ["chart"])
 })
+
+test("open blocks: the chart by default, kept as they were left", () => {
+  assert.deepEqual(Model.openBlocks(undefined), ["chart"])
+  assert.deepEqual(Model.openBlocks([]), [])
+  assert.deepEqual(Model.openBlocks(["stats", "nope", "stats"]), ["stats"])
+  assert.deepEqual(Model.blocksWith(["chart"], "stats", true), ["chart", "stats"])
+  assert.deepEqual(Model.blocksWith(["chart", "stats"], "chart", false), ["stats"])
+  assert.deepEqual(Model.blocksWith(["chart"], "chart", true), ["chart"])
+})

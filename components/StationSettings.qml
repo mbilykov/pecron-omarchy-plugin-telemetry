@@ -3,7 +3,8 @@ import qs.Commons
 import "../Model.js" as Model
 
 // The station's own settings in a box like the others, folded to one line by
-// default: a click on that line opens every option. Each change is written
+// default: a click on that line opens every option, and the page keeps it
+// open or folded across restarts. Each change is written
 // to the station and confirmed by a reading, like the AC/DC switches.
 Box {
   id: block
@@ -18,12 +19,6 @@ Box {
     : Model.settingsSummary(block.theme.strings, function(code) { return block.station.settingValue(code) },
       block.station.telemetry.setting_specs)
   title: block.theme.strings.t("setting.title")
-
-  // Folded again whenever the panel closes, so it opens on the summary.
-  Connections {
-    target: block.station
-    function onOpenedChanged() { if (!block.station.opened) block.expanded = false }
-  }
 
   Text {
     visible: block.expanded && !block.known

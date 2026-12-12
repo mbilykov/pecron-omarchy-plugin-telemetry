@@ -698,6 +698,21 @@ function hiddenBlocks(value) {
   return knownIds(value, PANEL_BLOCKS, [])
 }
 
+// The blocks left open, kept across restarts: a block opens or folds as it
+// was last left. The chart starts open, the others folded.
+var DEFAULT_OPEN_BLOCKS = ["chart"]
+
+function openBlocks(value) {
+  return knownIds(value, PANEL_BLOCKS, DEFAULT_OPEN_BLOCKS)
+}
+
+// The list after a block opened or folded.
+function blocksWith(order, id, open) {
+  var next = order.filter(function(other) { return other !== id })
+  if (open) next.push(id)
+  return next
+}
+
 // The list after ticking or unticking one item: a new one goes last.
 function toggledIds(order, id) {
   var next = order.filter(function(other) { return other !== id })

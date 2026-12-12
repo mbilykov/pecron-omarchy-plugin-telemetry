@@ -303,6 +303,8 @@ Panel {
             station: stationState
             grid: widgetPrefs.grid
             hiddenBlocks: widgetPrefs.hiddenBlocks
+            openBlocks: widgetPrefs.openBlocks
+            onBlockFolded: function(id, open) { widgetPrefs.setBlockOpen(id, open) }
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }
@@ -315,6 +317,8 @@ Panel {
             station: stationState
             grid: widgetPrefs.grid
             hiddenBlocks: widgetPrefs.hiddenBlocks
+            openBlocks: widgetPrefs.openBlocks
+            onBlockFolded: function(id, open) { widgetPrefs.setBlockOpen(id, open) }
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }

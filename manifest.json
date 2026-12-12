@@ -223,6 +223,29 @@
         "defaultValue": false
       },
       {
+        "key": "openBlocks",
+        "type": "multiselect",
+        "label": "Open panel blocks",
+        "description": "Blocks of the panel left open, as they were last left. CHARGE starts open, the others folded.",
+        "defaultValue": [
+          "chart"
+        ],
+        "options": [
+          {
+            "value": "chart",
+            "label": "Chart"
+          },
+          {
+            "value": "stats",
+            "label": "Stats"
+          },
+          {
+            "value": "station_settings",
+            "label": "Station settings"
+          }
+        ]
+      },
+      {
         "key": "hiddenBlocks",
         "type": "multiselect",
         "label": "Hidden panel blocks",
