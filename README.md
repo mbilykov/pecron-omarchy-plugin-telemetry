@@ -40,6 +40,7 @@ settings. See [Translations](#translations) to add another.
 - [Command line](#command-line)
 - [Development](#development)
   - [Rules](#rules)
+  - [Tests](#tests)
   - [Translations](#translations)
 - [Vendored code](#vendored-code)
 - [License](#license)
@@ -372,6 +373,7 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
 | `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
 | `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run |
+| `tests/` | Tests for the bridge and `Model.js`, with every Pecron product's TSL in `tests/fixtures/`; the shell never loads them |
 | `docs/` | How each part works and what was measured on the station: [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md), [discovery](docs/03-discovery.md), [transports](docs/04-transports.md), and the station's fields in [telemetry-fields.md](docs/telemetry-fields.md) |
 
 ### Rules
@@ -387,6 +389,21 @@ Every change keeps to these:
   [Session limit](#session-limit).
 - Switching an output never reports success without a reading that confirms
   it, whatever the station's write result says.
+
+### Tests
+
+```bash
+python -m pytest tests   # the bridge; needs python-pytest
+node --test tests        # Model.js and the translations; needs Node.js 18 or later
+```
+
+They need no station, cloud account or shell. The bridge tests run every
+product's TSL from `tests/fixtures/products.json` through the same steps as
+connecting a station, then check the settings, switches and readings it
+gives; the `Model.js` tests run its helpers over the real catalogs in
+`i18n/` and check that every language keeps English's placeholders.
+`products.json` is the Pecron cloud's `productTSL` for its 51 products as of
+2026-12-12, trimmed to what the code reads; see `tests/fixtures/README.md`.
 
 ### Translations
 

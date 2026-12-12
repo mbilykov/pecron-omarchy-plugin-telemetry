@@ -1,0 +1,206 @@
+// Model.js, the panel's pure helpers, run in node with a stand-in for the
+// panel's Strings (components/Strings.qml) over the real catalogs in i18n/.
+// Run with `node --test tests`.
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
+const LANGUAGES = ["en", "uk", "de", "pl", "ja"]
+
+// Model.js is a QML JavaScript resource: its top-level functions and vars
+// become the module's members.
+const source = readFileSync(join(ROOT, "Model.js"), "utf8")
+const names = [...source.matchAll(/^(?:function|var)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1])
+const Model = new Function("Qt", `${source}\nreturn { ${names.join(", ")} }`)({
+  locale: () => ({ dayName: () => "Mon" })
+})
+
+const catalog = code => JSON.parse(readFileSync(join(ROOT, "i18n", `${code}.json`), "utf8"))
+const english = catalog("en")
+
+// QString.arg: fills the lowest-numbered %N, every place it occurs.
+function arg(text, value) {
+  const numbers = [...text.matchAll(/%(\d+)/g)].map(m => Number(m[1]))
+  if (!numbers.length) return text
+  const lowest = Math.min(...numbers)
+  return text.replace(new RegExp(`%${lowest}(?!\\d)`, "g"), String(value))
+}
+
+function strings(code = "en", decimal = ".") {
+  const own = code === "en" ? {} : catalog(code)
+  const S = {
+    locale: "en-US",
+    entry: key => (own[key] !== undefined && own[key] !== "" ? own[key] : english[key]),
+    t(key, ...args) {
+      let value = S.entry(key)
+      if (value && typeof value === "object") value = value.other
+      if (typeof value !== "string" || value === "") value = key
+      for (const a of args) value = arg(value, a)
+      return value
+    },
+    tn(key, count, ...args) {
+      const forms = S.entry(key)
+      let value = typeof forms === "object" ? (count === 1 ? forms.one : null) || forms.other : forms
+      value = arg(value, S.num(count))
+      for (const a of args) value = arg(value, a)
+      return value
+    },
+    num(value, decimals) {
+      const written = decimals === undefined ? String(Number(value)) : Number(value).toFixed(decimals)
+      return decimal === "." ? written : written.replace(".", decimal)
+    }
+  }
+  return S
+}
+
+const S = strings()
+
+// --- Catalogs ----------------------------------------------------------------
+
+const placeholders = text => [...new Set([...String(text).matchAll(/%\d+/g)].map(m => m[0]))].sort()
+
+for (const code of LANGUAGES.filter(c => c !== "en")) {
+  test(`${code}.json keeps every placeholder of English`, () => {
+    const strings = catalog(code)
+    for (const [key, value] of Object.entries(strings)) {
+      if (!(key in english)) continue
+      const theirs = typeof value === "object" ? Object.values(value) : [value]
+      const ours = typeof english[key] === "object" ? english[key].other : english[key]
+      for (const text of theirs) assert.deepEqual(placeholders(text), placeholders(ours), `${code} ${key}`)
+    }
+  })
+
+  test(`${code}.json has no key English lacks`, () => {
+    assert.deepEqual(Object.keys(catalog(code)).filter(key => !(key in english)), [])
+  })
+}
+
+test("every setting group in SETTING_ORDER is named in every language", () => {
+  for (const code of LANGUAGES) {
+    const strings = catalog(code)
+    for (const group of Model.SETTING_ORDER) assert.ok(strings[`setting.${group}.label`], `${code} ${group}`)
+  }
+})
+
+test("every option the panel translates has a string", () => {
+  for (const key of new Set(Object.values(Model.SETTING_OPTIONS))) assert.ok(english[`setting.option.${key}`], key)
+})
+
+// --- Station settings ----------------------------------------------------------
+
+test("settingOption writes durations, known names and percentages", () => {
+  assert.equal(Model.settingOption(S, "30Minute"), arg(english["setting.duration.min"], 30))
+  assert.equal(Model.settingOption(S, "2 Hours"), arg(english["setting.duration.h"], 2))
+  assert.equal(Model.settingOption(S, "7Day"), arg(english["setting.duration.d"], 7))
+  assert.equal(Model.settingOption(S, "10s"), arg(english["setting.duration.s"], 10))
+  assert.equal(Model.settingOption(S, "OFF"), english["setting.option.off"])
+  assert.equal(Model.settingOption(S, "市电输入电量"), english["setting.option.gridIn"])
+  assert.equal(Model.settingOption(S, "50 %"), "50%")
+  assert.equal(Model.settingOption(S, "Eco+"), "Eco+")
+})
+
+// Every option of an allowlisted ENUM in every product's TSL comes out as
+// a duration, a translated name, a percentage or a bare number, such as
+// the "0" before 25% in the AC charging speed of the E300LFP: none is
+// shown in a language of its own.
+test("every allowlisted option in every product is translated", () => {
+  const groups = new Set(Model.SETTING_ORDER)
+  const products = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "products.json"), "utf8"))
+  const codes = new Set(
+    [...readFileSync(join(ROOT, "pecron-bridge"), "utf8").matchAll(/^ {4}"(\w+)": "(\w+)",$/gm)]
+      .filter(m => groups.has(m[2])).map(m => m[1])
+  )
+  const raw = []
+  for (const [pk, product] of Object.entries(products)) {
+    for (const prop of product.properties) {
+      if (!codes.has(prop.code) || prop.dataType !== "ENUM" || !/W/.test(prop.subType)) continue
+      for (const spec of prop.specs || []) {
+        const name = String(spec.name).trim()
+        const known = Model.SETTING_DURATION.test(name) || Model.SETTING_OPTIONS[name.toLowerCase()] || /^\d+\s*%?$/.test(name)
+        if (!known) raw.push(`${product.name} ${prop.code}: ${spec.name}`)
+      }
+    }
+  }
+  assert.ok(codes.size > 20, "the allowlist was read from pecron-bridge")
+  assert.deepEqual(raw, [])
+})
+
+const SPECS = [
+  { code: "key_light_us", group: "keyBrightness", type: "ENUM", desc: "Key brightness", values: [0, 1, 2, 3], names: ["OFF", "10%", "50%", "100%"] },
+  { code: "beep_voice_us", group: "buzzer", type: "BOOL", desc: "Buzzer" },
+  { code: "odd_code", group: "unknownGroup", type: "BOOL", desc: "From the TSL" },
+  { code: "eco_onoff_us", group: "eco", type: "BOOL", desc: "ECO" }
+]
+
+test("stationSettings orders by group and names from the catalog", () => {
+  const settings = Model.stationSettings(S, SPECS)
+  assert.deepEqual(settings.map(s => s.code), ["eco_onoff_us", "beep_voice_us", "key_light_us", "odd_code"])
+  assert.equal(settings[0].label, english["setting.eco.label"])
+  assert.equal(settings[3].label, "From the TSL")
+  assert.equal(settings[3].hint, "")
+  assert.deepEqual(settings[2].values, [0, 1, 2, 3])
+  assert.equal(settings[2].options[0], english["setting.option.off"])
+  assert.equal(settings[2].short, english["setting.keyBrightness.short"])
+  assert.deepEqual(Model.stationSettings(S, undefined), [])
+})
+
+test("settingsSummary shows ECO and the short settings", () => {
+  const values = { eco_onoff_us: true, key_light_us: 2 }
+  const summary = Model.settingsSummary(S, code => values[code], SPECS)
+  assert.equal(summary, `${english["setting.summary.ecoOn"]} · ${english["setting.keyBrightness.short"]} 50%`)
+})
+
+// --- Temperature -------------------------------------------------------------
+
+test("temperature in °C or °F", () => {
+  assert.equal(Model.temperature(S, 26, "C"), "26 °C")
+  assert.equal(Model.temperature(S, 26, "F"), "79 °F")
+  assert.equal(Model.temperature(S, -3, "F"), "27 °F")
+  assert.equal(Model.temperature(S, 26, "nonsense"), "26 °C")
+  assert.equal(Model.temperature(S, undefined, "F"), "—")
+})
+
+test("the account region picks the unit, °C when unknown", () => {
+  assert.equal(Model.regionTemperature("na"), "F")
+  assert.equal(Model.regionTemperature("eu"), "C")
+  assert.equal(Model.regionTemperature("cn"), "C")
+  assert.equal(Model.regionTemperature(undefined), "C")
+})
+
+test("the cold advice names its range in the unit", () => {
+  for (const code of LANGUAGES) {
+    const L = strings(code)
+    assert.match(Model.faultAdvice(L, "Battery Pack Low Temperature", "C"), /0–30 °C/, code)
+    assert.match(Model.faultAdvice(L, "Battery Pack Low Temperature", "F"), /32–86 °F/, code)
+  }
+  assert.equal(Model.faultAdvice(S, "Fan fault", "F"), english["fault.advice.fan"])
+  assert.equal(Model.faultAdvice(S, "Something new", "C"), english["fault.advice.other"])
+})
+
+test("faultNotice", () => {
+  assert.equal(Model.faultNotice(S, { faults: [] }, "C"), null)
+  const one = Model.faultNotice(S, { faults: ["Battery Pack Low Temperature"] }, "F")
+  assert.equal(one.title, "Battery Pack Low Temperature")
+  assert.match(one.text, /°F/)
+})
+
+// --- Settings values -----------------------------------------------------------
+
+test("settings fall back to their defaults", () => {
+  assert.equal(Model.gridSetting("110"), "110")
+  assert.equal(Model.gridSetting("999"), Model.DEFAULT_GRID)
+  assert.equal(Model.unitSetting("kW"), "kW")
+  assert.equal(Model.unitSetting("MW"), "W")
+  assert.equal(Model.temperatureSetting("F"), "F")
+  assert.equal(Model.temperatureSetting(undefined), "C")
+  assert.equal(Model.layoutSetting("nope"), Model.DEFAULT_LAYOUT)
+})
+
+test("grid faults in bypass", () => {
+  assert.equal(Model.gridFault({ ac_out_v: 200, ups_on: true, ac_in_w: 100 }, "230") !== undefined, true)
+  const limits = Model.gridLimits("230")
+  assert.deepEqual([limits.low, limits.high], [207, 253])
+})

@@ -1,2 +1,3 @@
 __pycache__/
 docs/ideas.md
+.pytest_cache/
