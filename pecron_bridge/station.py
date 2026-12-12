@@ -25,6 +25,7 @@ from .readings import (
     FAULT_CODE,
     POWER_FIELDS,
     PROTECTION_STATUS,
+    device_status,
     model_key,
     model_specs,
     reading_marker,
@@ -198,7 +199,7 @@ class Station:
                 pass
             # Not "code": the station's screen shows its own, other numbers.
             names.append(labels.get(str(code)) or f"Unknown fault (alarm {code})")
-        return {"faults": names, "protection": kv.get("device_status_hm") == PROTECTION_STATUS}
+        return {"faults": names, "protection": device_status(kv) == PROTECTION_STATUS}
 
     def write(self, changes):
         """Send {code: value} in one packet through the first transport that

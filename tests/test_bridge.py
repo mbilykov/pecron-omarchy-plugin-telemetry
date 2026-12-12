@@ -8,6 +8,7 @@ import struct
 import pytest
 from conftest import (
     F3000LFP,
+    PRODUCTS,
     ROOT,
     make_station,
     monitor_data,
@@ -481,3 +482,19 @@ def test_a_small_drain_beside_the_sun_holds_steady():
     reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
     assert reading["ac_in_connected"] is False
     assert (reading["state"], reading["minutes"], reading["minutes_estimated"]) == ("idle", None, False)
+
+
+def test_the_v3000_status_code_counts_too():
+    # The V3000's TSL names it device_status_hm_us.
+    assert readings.device_status({"device_status_hm_us": 1}) == 1
+    assert readings.device_status({"device_status_hm": 0, "device_status_hm_us": 1}) == 0
+    assert readings.device_status({}) is None
+    assert readings.grid_connected({"device_status_hm_us": 1}, 0, 0) is True
+    controls, _ = product_tsl("p11xZf")
+    assert make_station(controls).faults({"device_status_hm_us": readings.PROTECTION_STATUS})["protection"] is True
+
+
+def test_every_product_has_a_status_code():
+    for key in PRODUCTS:
+        codes = {prop["code"] for prop in PRODUCTS[key]["properties"]}
+        assert codes & set(readings.STATUS_CODES), PRODUCTS[key]["name"]

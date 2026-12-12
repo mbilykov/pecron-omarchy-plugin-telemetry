@@ -45,6 +45,19 @@ PROTECTION_STATUS = 5
 # "Charging Status", so solar may set it too, untried as no panel was at
 # hand: 1 with power from PV and none from AC is not taken for the grid.
 CHARGER_STATUS = 1
+# The device status, by the codes models use for it: every product's TSL has
+# device_status_hm but the V3000's, which has device_status_hm_us with the
+# same values (off, charging, dc_discharging, ac_discharging, standby,
+# protection). Only device_status_hm has been read on a station.
+STATUS_CODES = ("device_status_hm", "device_status_hm_us")
+
+
+def device_status(kv):
+    """The station's device status code, a number, or None if not sent."""
+    for code in STATUS_CODES:
+        if code in kv:
+            return number(kv[code])
+    return None
 # Spec-sheet ratings per model, for the 120 V and 230 V versions of each. The
 # station reports none of them. See station-specs.json for the fields.
 SPECS_FILE = os.path.join(PLUGIN_DIR, "station-specs.json")
@@ -171,7 +184,7 @@ def grid_connected(kv, ac_in_w, dc_in_w):
     mode runs them from the grid. None when the station tells none of these."""
     if kv.get("ups_status_hm") is True or (ac_in_w or 0) > 0:
         return True
-    status = number(kv.get("device_status_hm"))
+    status = device_status(kv)
     if status is not None:
         return status == CHARGER_STATUS and not (dc_in_w or 0) > 0
     return None if ac_in_w is None else False
