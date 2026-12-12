@@ -1,6 +1,6 @@
 // Model.js, the panel's pure helpers, run in node with a stand-in for the
 // panel's Strings (components/Strings.qml) over the real catalogs in i18n/.
-// Run with `node --test tests`.
+// Run with `node --test tests/*.test.mjs`.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"

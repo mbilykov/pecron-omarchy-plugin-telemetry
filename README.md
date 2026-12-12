@@ -394,11 +394,13 @@ Every change keeps to these:
 ### Tests
 
 ```bash
-python -m pytest tests   # the bridge; needs python-pytest
-node --test tests        # Model.js and the translations; needs Node.js 18 or later
+python -m pytest tests        # the bridge; needs python-pytest
+node --test tests/*.test.mjs  # Model.js and the translations; needs Node.js 18 or later
+ruff check .                  # lint, with ruff 0.16 and ruff.toml; vendor/ is left out
 ```
 
-They need no station, cloud account or shell. The bridge tests run every
+GitHub Actions runs all three on every push and pull request
+(`.github/workflows/tests.yml`). They need no station, cloud account or shell. The bridge tests run every
 product's TSL from `tests/fixtures/products.json` through the same steps as
 connecting a station, then check the settings, switches and readings it
 gives; the `Model.js` tests run its helpers over the real catalogs in

@@ -1,0 +1,5 @@
+# Lint settings for `ruff check`, locally and in CI: ruff's own default rules.
+# vendor/ is pecron-monitor's code, kept unmodified; pecron-bridge has no .py
+# extension, so it is named here.
+extend-exclude = ["vendor"]
+extend-include = ["pecron-bridge"]
