@@ -59,6 +59,37 @@ Declared in the TSL but missing from the read:
 - `FAULT_ALARM_ENUM`: a fault code, probably sent only when there is a fault.
 - `device_manual`: a link to the user manual.
 
+### Other models (readings)
+
+The fields above are the F3000LFP's. Across the 51 products in the cloud's
+product list (TSL fetched 2026-12-12), most share them, but some families
+name them differently, and the bridge reads each value from the first field
+a reading carries (`POWER_FIELDS` and `SWITCH_CODES` in `pecron-bridge`).
+Only the first of each has been read from a station; the rest come from other
+models' TSL and are untested.
+
+| Value | Fields, in order | Models with the first |
+|-------|------------------|-----------------------|
+| AC input | `ac_data_input_hm.ac_power`, `.ac_input_total_power`, `.l1_ac_input_power` | 39 |
+| AC output | `ac_data_output_hm.ac_output_power`, `.ac_output_total_power`, the sum of `.l<N>_ac_output_power` | 43 |
+| DC/PV input | `dc_data_input_hm.dc_input_power`, `.dc_input_total_power`, the sum of `.port_<N>_`, `.XT60_<N>_`, `.UsbC_<N>_input_power` | 45 |
+| DC output | `dc_data_output_hm.dc_output_power`, `.dc_output_total_power`, the sum of `.port_<N>_`, `.A<N>_`, `.C<N>_`, `.dc<N>_output_power` | 45 |
+| AC voltage, frequency | `ac_data_output_hm.ac_output_voltage`/`_hz`, `.l1_ac_output_voltage`/`_frequency` | 40, 39 |
+| Total input, output | `total_input_power`/`total_output_power`, else AC + DC | 45 |
+| AC switch | `ac_switch_hm`, `ac_output_main_switch` (E2400LFP PRO, F3800LFP, F4600LFP, H8), `ac_switch_hm_out` (V3000) | 43 |
+| DC switch | `dc_switch_hm`, `dc_output_main_switch` (E2400LFP PRO, F3800LFP, F4600LFP) | 46 |
+
+A value the model has no field for is shown as a dash, not 0: the FD300LFP,
+E-Charger-1200 and WB12200 have no AC at all, the H8 and V3000 no DC output.
+An output with no writable switch has no switch in the panel; the WB12200's
+DC switch is read-only. A reading counts as complete once the main pack and
+the first switch code the TSL has have arrived, since the station sends it in
+more than one packet. The energy counters are in only about 11 models' TSL,
+charge time left in 42, the pack temperature in 49. The TSL's step for the
+pack's voltage and current also varies (0.01 to 100), which the bridge does
+not apply: the numbers come with their own decimals, but whether any model
+needs scaling is unknown.
+
 ## Station settings
 
 All of these are marked writable (RW) in the TSL. The panel's STATION SETTINGS

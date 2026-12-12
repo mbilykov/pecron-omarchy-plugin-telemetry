@@ -429,7 +429,7 @@ Column {
       OutputToggle {
         required property string modelData
         required property int index
-        width: (toggleRow.width - toggleRow.spacing) / 2
+        width: (toggleRow.width - toggleRow.spacing * (page.station.outputs.length - 1)) / page.station.outputs.length
         height: toggleRow.tallest
         theme: page.theme
         station: page.station

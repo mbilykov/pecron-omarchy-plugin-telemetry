@@ -335,6 +335,8 @@ Column {
   }
 
   Column {
+    // A station with no switch the panel can use, such as a battery pack.
+    visible: page.station.outputs.length > 0
     width: parent.width
     spacing: Style.space(6)
 

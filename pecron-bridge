@@ -194,7 +194,31 @@ WIFI_ATTEMPTS_BEFORE_BLE = 2
 # one just switched on often needs a second session.
 BLE_RETRY_DELAY = 1.0
 CONFIRM_ATTEMPTS = 6
-CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+# The AC and DC switches, by the codes models use for them: the first one the
+# station's TSL has and lets write is used. Only ac_switch_hm and
+# dc_switch_hm have been tried on a station; the others are named so in the
+# TSL of models such as the F3800LFP and V3000 (see docs/telemetry-fields.md).
+SWITCH_CODES = {
+    "ac": ("ac_switch_hm", "ac_output_main_switch", "ac_switch_hm_out"),
+    "dc": ("dc_switch_hm", "dc_output_main_switch"),
+}
+# Where each power reading comes from, by the fields models use for it: the
+# first one sent wins. A pattern adds up the fields it matches, for models
+# that report only each port or phase. All but the first of each come only
+# from other models' TSL, untried on a station.
+POWER_FIELDS = {
+    "ac_in_w": ("ac_data_input_hm", ["ac_power", "ac_input_total_power", "l1_ac_input_power"]),
+    "ac_out_w": ("ac_data_output_hm", ["ac_output_power", "ac_output_total_power", r"l\d_ac_output_power"]),
+    "dc_in_w": ("dc_data_input_hm", [
+        "dc_input_power", "dc_input_total_power", r"(port_\d+|XT60_\d+|UsbC_\d+)_input_power",
+    ]),
+    "dc_out_w": ("dc_data_output_hm", [
+        "dc_output_power", "dc_output_total_power", r"(port_\d+|[AC]\d+|dc\d+)_output_power",
+    ]),
+    "ac_out_v": ("ac_data_output_hm", ["ac_output_voltage", "l1_ac_output_voltage"]),
+    "ac_out_hz": ("ac_data_output_hm", ["ac_output_hz", "l1_ac_output_frequency"]),
+}
+
 # Station settings the panel may change, by TSL code, each with the group the
 # panel names and orders it by: codes that differ between models but mean the
 # same setting share a group. Only these are offered; output voltage and
@@ -515,6 +539,62 @@ def nested(kv, group, key):
     return values.get(key) if isinstance(values, dict) else None
 
 
+def station_switches(controls):
+    """{output: code} for the AC and DC switches this station's TSL has and
+    lets write, in SWITCH_CODES. A read-only one, such as the WB12200's DC,
+    is left out. A tsl_cache with none of the codes, as the vendored
+    DEFAULT_CONTROLS would be, gets the usual two."""
+    if not any(code in controls for codes in SWITCH_CODES.values() for code in codes):
+        return {output: codes[0] for output, codes in SWITCH_CODES.items()}
+    switches = {}
+    for output, codes in SWITCH_CODES.items():
+        for code in codes:
+            entry = controls.get(code)
+            if isinstance(entry, dict) and "W" in str(entry.get("access", "R")).upper():
+                switches[output] = code
+                break
+    return switches
+
+
+def reading_marker(controls):
+    """The code whose arrival makes a reading complete, besides the main
+    pack: the first switch code in SWITCH_CODES the TSL has, AC's on most
+    models, which comes in the last packet. None for a station with none."""
+    codes = [code for codes in SWITCH_CODES.values() for code in codes]
+    if not any(code in controls for code in codes):
+        return codes[0]
+    return next((code for code in codes if code in controls), None)
+
+
+def power_field(kv, group, fields):
+    """The first of fields sent in kv[group], a pattern adding up those it
+    matches. None when none is."""
+    values = kv.get(group)
+    if not isinstance(values, dict):
+        return None
+    for field in fields:
+        if field in values:
+            return number(values[field])
+        if not field.isidentifier():
+            matched = [number(v) for k, v in values.items() if re.fullmatch(field, k)]
+            matched = [v for v in matched if v is not None]
+            if matched:
+                return sum(matched)
+    return None
+
+
+def total_power(kv, total_code, ac, dc):
+    """A total the station sends, else AC plus DC, as the vendored
+    extract_power did: a total of 0 gives way to its parts."""
+    total = number(kv.get(total_code))
+    if total:
+        return rounded(total)
+    if ac is not None or dc is not None:
+        # Each part cut to whole watts, as extract_power did.
+        return int(ac or 0) + int(dc or 0)
+    return rounded(total)
+
+
 def attached_packs(kv):
     """Expansion packs; slots report status 4 when empty."""
     packs = []
@@ -587,18 +667,30 @@ def model_specs(key, grid, path=SPECS_FILE):
     return {field: merged[field] for field in (*SPEC_FIELDS, "capacity_wh") if field in merged}
 
 
-def snapshot(kv, extract_soc, extract_power, model=None):
+def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
     """Turn a raw telemetry dict into the flat shape the widget renders.
 
     model is a dict with the station's capacity_wh and the SPEC_FIELDS
-    ratings, any of which may be None.
+    ratings, any of which may be None. switches is station_switches'.
+    declared tells whether the station's TSL has a code: a power reading
+    whose group it lacks is None, shown as a dash, rather than 0.
     """
     model = model or {}
+    switches = {output: codes[0] for output, codes in SWITCH_CODES.items()} if switches is None else switches
+    declared = declared or (lambda code: True)
     soc = extract_soc(kv)
     voltage = number(nested(kv, "host_packet_data_jdb", "host_packet_voltage"))
     current = number(nested(kv, "host_packet_data_jdb", "host_packet_current"))
-    input_w = extract_power(kv, "total_input_power", "ac_input_power", "dc_input_power") or 0
-    output_w = extract_power(kv, "total_output_power", "ac_output_power", "dc_output_power") or 0
+    power = {key: power_field(kv, group, fields) for key, (group, fields) in POWER_FIELDS.items()}
+    input_w = total_power(kv, "total_input_power", power["ac_in_w"], power["dc_in_w"]) or 0
+    output_w = total_power(kv, "total_output_power", power["ac_out_w"], power["dc_out_w"]) or 0
+    for key, (group, _) in POWER_FIELDS.items():
+        # A group sent without the field: this model has no such reading.
+        # A group not sent at all reads 0 if the model has it, as before.
+        if power[key] is None:
+            power[key] = 0 if group not in kv and declared(group) else None
+        else:
+            power[key] = rounded(power[key])
 
     state = charge_state(current, input_w, output_w)
     if state == "charging":
@@ -638,14 +730,11 @@ def snapshot(kv, extract_soc, extract_power, model=None):
         "temperature": rounded(nested(kv, "host_packet_data_jdb", "host_packet_temp")),
         "input_w": input_w,
         "output_w": output_w,
-        "ac_in_w": rounded(nested(kv, "ac_data_input_hm", "ac_power")) or 0,
-        "dc_in_w": rounded(nested(kv, "dc_data_input_hm", "dc_input_power")) or 0,
-        "ac_out_w": rounded(nested(kv, "ac_data_output_hm", "ac_output_power")) or 0,
-        "dc_out_w": rounded(nested(kv, "dc_data_output_hm", "dc_output_power")) or 0,
-        "ac_out_v": rounded(nested(kv, "ac_data_output_hm", "ac_output_voltage")) or 0,
-        "ac_out_hz": rounded(nested(kv, "ac_data_output_hm", "ac_output_hz")) or 0,
-        "ac_on": bool(kv.get("ac_switch_hm")),
-        "dc_on": bool(kv.get("dc_switch_hm")),
+        **power,
+        # The outputs this station has a switch for, and their state.
+        "outputs": list(switches),
+        "ac_on": bool(kv.get(switches["ac"])) if "ac" in switches else None,
+        "dc_on": bool(kv.get(switches["dc"])) if "dc" in switches else None,
         "ups_on": bool(kv.get("ups_status_hm")),
         "packs": attached_packs(kv),
         "energy": energy_counters(kv),
@@ -1497,7 +1586,7 @@ class Station:
         )
         LocalTransport = local_transport_class()
         BATTERY_CAPACITY_WH = constants.BATTERY_CAPACITY_WH
-        extract_power, extract_soc = monitor_data.extract_power, monitor_data.extract_soc
+        extract_soc = monitor_data.extract_soc
 
         self.device = device
         self.auth_key = auth_key
@@ -1505,12 +1594,14 @@ class Station:
         self.controls = device["tsl_cache"]
         # The settings the panel may change on this station; see station_settings.
         self.offered = station_settings(self.controls)
+        # {output: code} for its AC and DC switches; see station_switches.
+        self.switches = station_switches(self.controls)
+        self.marker = reading_marker(self.controls)
         key = model_key(device.get("name"))
         self.model = {
             "capacity_wh": rounded(BATTERY_CAPACITY_WH.get(key)),
             **model_specs(key, spec_grid(grid, device)),
         }
-        self.extract_power = extract_power
         self.extract_soc = extract_soc
         mode = transport_mode(device)
         wanted = modes or (("wifi", "bluetooth", "cloud") if mode == "auto" else (mode,))
@@ -1583,9 +1674,11 @@ class Station:
     def reading(self, kv, name, read_at=None):
         """The widget's reading from a raw one, or None if it is incomplete.
         read_at is when the station sent it, for one relayed by the cloud."""
-        if "host_packet_data_jdb" in kv and "ac_switch_hm" in kv:
+        # A station sends its reading in more than one packet; see
+        # reading_marker for the code that tells the last one has come.
+        if "host_packet_data_jdb" in kv and (self.marker is None or self.marker in kv):
             # How the reading arrived, for the panel's connection mark.
-            reading = {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
+            reading = {**snapshot(kv, self.extract_soc, self.model, self.switches, self.declared), "transport": name}
             reading.update(self.faults(kv))
             reading["settings"] = {code: kv[code] for code in self.offered if code in kv}
             reading["setting_specs"] = [{"code": code, **spec} for code, spec in self.offered.items()]
@@ -1651,9 +1744,19 @@ class Station:
                 return None
         raise BridgeError("station unreachable, command not sent")
 
+    def declared(self, code):
+        """Whether the station's TSL has code; True for a tsl_cache that has
+        no reading groups at all, such as the vendored DEFAULT_CONTROLS."""
+        if not any(group in self.controls for group, _ in POWER_FIELDS.values()):
+            return True
+        return code in self.controls
+
     def apply(self, outputs, on):
         """Switch outputs, a list such as ["ac", "dc"], all in one write."""
-        codes = {output: CONTROLS[output] for output in dict.fromkeys(outputs)}
+        missing = [output for output in outputs if output not in self.switches]
+        if missing:
+            raise BridgeError(f"this station has no {' or '.join(o.upper() for o in missing)} switch")
+        codes = {output: self.switches[output] for output in dict.fromkeys(outputs)}
         return self.change(
             {code: on for code in codes.values()},
             lambda reading: [code for output, code in codes.items() if reading[f"{output}_on"] != on],
@@ -2707,7 +2810,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     setter = commands.add_parser("set")
-    setter.add_argument("outputs", nargs="+", choices=sorted(CONTROLS), metavar="OUTPUT")
+    setter.add_argument("outputs", nargs="+", choices=sorted(SWITCH_CODES), metavar="OUTPUT")
     setter.add_argument("state", choices=("on", "off"))
     settings = commands.add_parser("settings")
     settings.add_argument("changes", nargs="+", metavar="CODE=VALUE")

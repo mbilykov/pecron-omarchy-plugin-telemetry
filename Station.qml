@@ -66,7 +66,8 @@ Item {
   property int confirmSecondsLeft: 0
 
   readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures && storeIssue === ""
-  readonly property var outputs: ["ac", "dc"]
+  // The outputs the station has a switch for, as the bridge reports them.
+  readonly property var outputs: Array.isArray(telemetry.outputs) ? telemetry.outputs : ["ac", "dc"]
 
   // Turning one of these off always takes a second click, load or not: the
   // station reads small loads as 0 W, so a load can't be ruled out.

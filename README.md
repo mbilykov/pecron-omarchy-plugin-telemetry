@@ -3,6 +3,13 @@
 Bar widget for a Pecron power station: charge in the bar, and a panel with
 telemetry and AC/DC switches. Built and tested on an F3000LFP.
 
+Other Pecron models should work too, but none has been tried. Their
+readings, switches and settings come from the field names in each model's
+data model (TSL) in the Pecron cloud, which differ between models; on a model
+whose switch is not `ac_switch_hm`/`dc_switch_hm`, such as the F3800LFP or
+V3000, switching AC or DC is untested. See
+[other models](docs/telemetry-fields.md#other-models-readings).
+
 It reaches the station over local Wi-Fi (TCP 6607) or Bluetooth LE, and, if you
 turn it on, through the Pecron cloud from anywhere. You connect a station by
 signing in to your Pecron account from the panel once, and its key is kept
