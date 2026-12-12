@@ -135,6 +135,33 @@ function unit(S, value, suffix) {
   return typeof value === "number" ? S.num(value) + " " + unitLabel(S, suffix) : "—"
 }
 
+// Temperatures come from the station in °C; the panel shows them in its
+// Temperature setting, "C" or "F". The setting starts from the account
+// region: °F in North America, °C elsewhere and when the region is unknown.
+var TEMPERATURE_UNITS = ["C", "F"]
+
+function temperatureSetting(value) {
+  return value === "F" ? "F" : "C"
+}
+
+function regionTemperature(region) {
+  return region === "na" ? "F" : "C"
+}
+
+function temperatureLabel(unitId) {
+  return temperatureSetting(unitId) === "F" ? "°F" : "°C"
+}
+
+// Whole degrees in °F, as the station gives them in °C.
+function degrees(celsius, unitId) {
+  return temperatureSetting(unitId) === "F" ? Math.round(celsius * 9 / 5 + 32) : celsius
+}
+
+function temperature(S, celsius, unitId) {
+  if (typeof celsius !== "number") return "—"
+  return S.num(degrees(celsius, unitId)) + " " + temperatureLabel(unitId)
+}
+
 // "10s ago", "3m ago": the header's short form.
 function shortAge(S, updatedAt, now) {
   if (!updatedAt) return S.t("age.none")
@@ -195,9 +222,13 @@ var FAULT_ADVICE = [
   [/overvoltage|overcurrent/i, "overvoltage"]
 ]
 
-function faultAdvice(S, name) {
+// The cold advice names the range the station works best in, 0–30 °C.
+function faultAdvice(S, name, unitId) {
   for (var i = 0; i < FAULT_ADVICE.length; i++) {
-    if (FAULT_ADVICE[i][0].test(name)) return S.t("fault.advice." + FAULT_ADVICE[i][1])
+    if (!FAULT_ADVICE[i][0].test(name)) continue
+    var id = FAULT_ADVICE[i][1]
+    if (id !== "cold") return S.t("fault.advice." + id)
+    return S.t("fault.advice.cold", S.num(degrees(0, unitId)) + "–" + temperature(S, 30, unitId))
   }
   return S.t("fault.advice.other")
 }
@@ -304,12 +335,12 @@ function settingsSummary(S, value, specs) {
 // The station's own alarms for the banner: { title, text }, or null. A
 // fault names what is wrong and what to do; protection mode alone says the
 // station has stepped in, usually by cutting an output.
-function faultNotice(S, t) {
+function faultNotice(S, t, unitId) {
   var faults = t.faults || []
-  if (faults.length === 1) return { title: faults[0], text: faultAdvice(S, faults[0]) }
+  if (faults.length === 1) return { title: faults[0], text: faultAdvice(S, faults[0], unitId) }
   if (faults.length > 1) return {
     title: S.tn("fault.count", faults.length),
-    text: faults.join(" · ") + ". " + faultAdvice(S, faults[0])
+    text: faults.join(" · ") + ". " + faultAdvice(S, faults[0], unitId)
   }
   if (t.protection === true) return {
     title: S.t("fault.protection"),

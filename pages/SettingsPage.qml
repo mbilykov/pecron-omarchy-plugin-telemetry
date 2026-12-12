@@ -191,6 +191,50 @@ Column {
 
   Box {
     theme: page.theme
+    title: page.tr.t("prefs.temperature")
+    width: parent.width
+
+    Item {
+      width: parent.width
+      implicitHeight: temperatureRow.implicitHeight
+
+      Text {
+        anchors.left: parent.left
+        anchors.right: temperatureRow.left
+        anchors.rightMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: page.tr.t("prefs.temperatureNow", Model.temperature(page.tr, page.telemetry.temperature, page.prefs.temperatureUnit))
+        color: page.fg
+        opacity: 0.6
+        font.family: page.theme.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideRight
+      }
+
+      Row {
+        id: temperatureRow
+        anchors.right: parent.right
+
+        Repeater {
+          model: Model.TEMPERATURE_UNITS
+
+          Choice {
+            required property string modelData
+            theme: page.theme
+            width: Style.space(64)
+            name: Model.temperatureLabel(modelData)
+            centered: true
+            selected: page.prefs.temperatureUnit === modelData
+            onPicked: page.prefs.save({ temperatureUnit: modelData })
+          }
+        }
+      }
+    }
+  }
+
+  Box {
+    theme: page.theme
     title: page.tr.t("prefs.grid")
     width: parent.width
 

@@ -16,10 +16,12 @@ Item {
   // The panel's Grid voltage, "230" or "110": the bridge picks the station's
   // spec-sheet ratings for it.
   property string grid: Model.DEFAULT_GRID
+  // The panel's Temperature setting, "C" or "F"; see Model.temperature.
+  property string temperatureUnit: "C"
 
-  // A station was just connected; suggested is the Grid voltage its account
-  // region suggests, for the panel to save.
-  signal connected(string suggested)
+  // A station was just connected; suggested holds the settings its account
+  // region suggests, gridVoltage and temperatureUnit, for the panel to save.
+  signal connected(var suggested)
 
   // A single missed session is routine: the station refuses bursts of them.
   readonly property int offlineAfterFailures: 2
@@ -137,7 +139,10 @@ Item {
     var result = applyResult(raw)
     station.configured = true
     station.errorText = ""
-    if (result.grid) station.connected(Model.gridSetting(result.grid))
+    if (result.grid) station.connected({
+      gridVoltage: Model.gridSetting(result.grid),
+      temperatureUnit: Model.regionTemperature(result.region)
+    })
   }
 
   // Removes the config and the station's key; see `pecron-bridge forget`.

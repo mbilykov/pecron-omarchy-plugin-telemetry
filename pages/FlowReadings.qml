@@ -301,7 +301,7 @@ Column {
             id: packTemp
             anchors.right: parent.right
             textFormat: Text.PlainText
-            text: Model.unit(page.tr, page.telemetry.temperature, "°C")
+            text: Model.temperature(page.tr, page.telemetry.temperature, page.station.temperatureUnit)
             color: page.fg
             font.family: page.theme.fontFamily
             font.pixelSize: Style.font.caption

@@ -30,7 +30,7 @@ The bridge's `status` command currently passes on only part of this. See
 | Main pack charge | `host_packet_data_jdb.host_packet_electric_percentage` | 83 | Built-in battery charge, %. |
 | Pack voltage | `host_packet_data_jdb.host_packet_voltage` | 53.08 | V. |
 | Pack current | `host_packet_data_jdb.host_packet_current` | −0.74 | A. Negative means discharging. |
-| Pack temperature | `host_packet_data_jdb.host_packet_temp` | 26 | °C. |
+| Pack temperature | `host_packet_data_jdb.host_packet_temp` | 26 | °C; the panel shows °F when its Temperature setting says so. |
 | Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). |
 | Extra packs | `charging_pack_data_jdb[0..5]` | 6 empty slots | Per slot: number, status (4 = not connected), V, A, °C, %. |
 | Extra pack connected | `add_bat_status_hm` | false | Flag. |

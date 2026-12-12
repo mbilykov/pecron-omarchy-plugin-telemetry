@@ -16,6 +16,9 @@ QtObject {
   readonly property string layout: Model.layoutSetting(host.setting("layout", Model.DEFAULT_LAYOUT))
   readonly property string powerUnit: Model.unitSetting(host.setting("powerUnit", "W"))
   readonly property string grid: Model.gridSetting(host.setting("gridVoltage", Model.DEFAULT_GRID))
+  // "C" or "F". Saved from the account region when a station connects, or
+  // on the first reading for a station connected before the setting was.
+  readonly property string temperatureUnit: Model.temperatureSetting(host.setting("temperatureUnit", "C"))
   // Ids in the order they were added; see Model.barOrder.
   readonly property var barItems: Model.barOrder(host.setting("barItems", Model.DEFAULT_BAR_ITEMS))
   // The bar's icons and values turn the theme's yellow at lowCharge percent
@@ -43,6 +46,13 @@ QtObject {
     host.settings = entry
     if (host.bar && host.bar.shell && typeof host.bar.shell.updateEntryInline === "function")
       host.bar.shell.updateEntryInline(host.moduleName, entry)
+  }
+
+  // Gives a station connected before the Temperature setting existed the
+  // unit its account region suggests, once; the user's own choice stays.
+  function adoptRegion(region) {
+    if (region && host.setting("temperatureUnit", null) === null)
+      save({ temperatureUnit: Model.regionTemperature(region) })
   }
 
   function toggleBarItem(id) {

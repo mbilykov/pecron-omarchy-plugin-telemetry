@@ -258,7 +258,7 @@ Column {
         anchors.bottom: parent.bottom
         InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.voltage"); value: Model.unit(page.tr, page.telemetry.voltage, "V") }
         InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.current"); value: Model.unit(page.tr, page.telemetry.current, "A") }
-        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.temp"); value: Model.unit(page.tr, page.telemetry.temperature, "°C") }
+        InfoPair { theme: page.theme; width: batteryRight.innerWidth; label: page.tr.t("battery.temp"); value: Model.temperature(page.tr, page.telemetry.temperature, page.station.temperatureUnit) }
       }
     }
 

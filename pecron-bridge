@@ -2461,9 +2461,10 @@ class Setup:
             "lan_ip": device.get("lan_ip"),
             "bluetooth": bool(device.get("ble_address")),
             "cloud": bool(device.get("cloud")),
-            # The panel sets its Grid voltage from this once, when the
-            # station connects; the user may change it after.
+            # The panel sets its Grid voltage and Temperature from these
+            # once, when the station connects; the user may change them after.
             "grid": region_grid(region_id),
+            "region": region_id,
             **reading,
         }
 

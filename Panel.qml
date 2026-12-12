@@ -90,7 +90,9 @@ Panel {
     opened: root.opened
     pollSeconds: widgetPrefs.pollSeconds
     grid: widgetPrefs.grid
-    onConnected: suggested => widgetPrefs.save({ gridVoltage: suggested })
+    temperatureUnit: widgetPrefs.temperatureUnit
+    onConnected: suggested => widgetPrefs.save(suggested)
+    onTelemetryChanged: widgetPrefs.adoptRegion(telemetry.region)
   }
 
   Preferences {

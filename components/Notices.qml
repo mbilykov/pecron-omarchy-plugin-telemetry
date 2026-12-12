@@ -10,7 +10,7 @@ Column {
   required property Theme theme
   required property var station
 
-  readonly property var faultNotice: Model.faultNotice(theme.strings, station.telemetry)
+  readonly property var faultNotice: Model.faultNotice(theme.strings, station.telemetry, station.temperatureUnit)
   readonly property var cloudUsage: Model.cloudUsage(station.telemetry)
 
   spacing: Style.space(14)
