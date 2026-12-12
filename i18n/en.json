@@ -197,7 +197,7 @@
 
   "time.toFull": "Time to full",
   "time.left": "Time left",
-  "time.estimate": "estimate from pack drain",
+  "time.estimate": "from pack drain",
   "time.fullAt": "full ≈ %1",
   "time.emptyAt": "empty ≈ %1",
   "time.steady": "holding steady",

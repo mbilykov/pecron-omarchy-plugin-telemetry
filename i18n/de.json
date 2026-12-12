@@ -187,7 +187,7 @@
 
   "time.toFull": "Bis voll",
   "time.left": "Restzeit",
-  "time.estimate": "geschätzt aus der Akkuentladung",
+  "time.estimate": "aus Entladung",
   "time.fullAt": "voll ≈ %1",
   "time.emptyAt": "leer ≈ %1",
   "time.steady": "stabil",

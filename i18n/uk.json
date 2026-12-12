@@ -195,7 +195,7 @@
 
   "time.toFull": "До повного",
   "time.left": "Лишилося",
-  "time.estimate": "оцінка за розрядом батареї",
+  "time.estimate": "за розрядом",
   "time.fullAt": "повна ≈ %1",
   "time.emptyAt": "порожня ≈ %1",
   "time.steady": "без змін",

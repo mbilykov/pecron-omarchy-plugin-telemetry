@@ -217,8 +217,9 @@ Column {
         // as in layout A2.
         Item {
           id: socRow
+          readonly property real figures: Math.max(chargeColumn.implicitHeight, timeColumn.implicitHeight)
           width: parent.width
-          implicitHeight: Math.max(chargeColumn.implicitHeight, timeColumn.implicitHeight)
+          implicitHeight: socRow.figures + Style.space(3) + etaText.implicitHeight
 
           Column {
             id: chargeColumn
@@ -254,16 +255,22 @@ Column {
               unitSize: Style.font.body
               parts: Model.durationParts(page.tr, page.telemetry.minutes, page.telemetry.minutes_estimated)
             }
+          }
 
-            Text {
-              anchors.right: parent.right
-              textFormat: Text.PlainText
-              text: Model.etaLabel(page.tr, page.telemetry, page.station.now)
-              color: page.fg
-              opacity: 0.6
-              font.family: page.theme.fontFamily
-              font.pixelSize: Style.font.caption
-            }
+          // Under the time, as wide as the card: in the time's column it
+          // would widen it past the card's left edge.
+          Text {
+            id: etaText
+            y: socRow.figures + Style.space(3)
+            width: parent.width
+            horizontalAlignment: Text.AlignRight
+            textFormat: Text.PlainText
+            text: Model.etaLabel(page.tr, page.telemetry, page.station.now)
+            color: page.fg
+            opacity: 0.6
+            font.family: page.theme.fontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
           }
         }
 

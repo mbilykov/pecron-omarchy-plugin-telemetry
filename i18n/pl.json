@@ -186,7 +186,7 @@
 
   "time.toFull": "Do pełna",
   "time.left": "Pozostało",
-  "time.estimate": "szacunek z rozładowania akumulatora",
+  "time.estimate": "z rozładowania",
   "time.fullAt": "pełny ≈ %1",
   "time.emptyAt": "pusty ≈ %1",
   "time.steady": "bez zmian",

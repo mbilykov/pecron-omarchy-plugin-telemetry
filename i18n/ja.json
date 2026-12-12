@@ -186,7 +186,7 @@
 
   "time.toFull": "満充電まで",
   "time.left": "残り時間",
-  "time.estimate": "バッテリーの減り方からの推定",
+  "time.estimate": "減り方から推定",
   "time.fullAt": "満充電 ≈ %1",
   "time.emptyAt": "残量ゼロ ≈ %1",
   "time.steady": "変化なし",
