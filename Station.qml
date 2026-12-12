@@ -18,6 +18,9 @@ Item {
   property string grid: Model.DEFAULT_GRID
   // The panel's Temperature setting, "C" or "F"; see Model.temperature.
   property string temperatureUnit: "C"
+  // The chart's span, "1h", "6h" or "24h"; see Model.CHART_SPANS. The bridge
+  // returns the chart for it with every reading.
+  property string chartSpan: Model.DEFAULT_CHART_SPAN
 
   // A station was just connected; suggested holds the settings its account
   // region suggests, gridVoltage and temperatureUnit, for the panel to save.
@@ -80,7 +83,20 @@ Item {
   }
 
   function bridgeCommand(args) {
-    return [station.bridgePath, "--grid", station.grid].concat(args)
+    return [station.bridgePath, "--grid", station.grid, "--chart-span", station.chartSpan].concat(args)
+  }
+
+  // A new span shows at once, from the history as it stands: no session
+  // with the station, which a reading would cost.
+  onChartSpanChanged: if (station.configured && station.updatedAt > 0 && !historyProc.running) historyProc.running = true
+
+  function handleHistory(raw) {
+    var result = Model.parseResult(raw)
+    if (result.ok && result.history && Model.hasTelemetry(station.telemetry))
+      station.telemetry = Object.assign({}, station.telemetry, { history: result.history })
+    // The span changed again while this one was read.
+    if (result.history && result.history.chart_span !== Model.chartSpanSeconds(station.chartSpan))
+      Qt.callLater(function() { historyProc.running = true })
   }
 
   function refresh() {
@@ -93,6 +109,12 @@ Item {
     if (result.configured === false) station.configured = false
     else if (result.ok) station.configured = true
     if (Model.hasTelemetry(result)) {
+      // A poll that started before the span changed brings the old chart:
+      // the one read for the new span stays until the next poll.
+      const held = station.telemetry.history
+      const span = Model.chartSpanSeconds(station.chartSpan)
+      if (result.history && result.history.chart_span !== span && held && held.chart_span === span)
+        result.history = held
       station.telemetry = result
       // A reading relayed by the cloud is as old as the station's last
       // report to it, not as old as the poll.
@@ -455,6 +477,12 @@ Item {
       Qt.callLater(station.refresh)
     }
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handlePoll(text) }
+  }
+
+  Process {
+    id: historyProc
+    command: station.bridgeCommand(["history"])
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: station.handleHistory(text) }
   }
 
   Process {

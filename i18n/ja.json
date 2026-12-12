@@ -213,7 +213,7 @@
   "bar.runtime.hint": "系統電源の使用中も",
 
   "block.chart.label": "グラフ",
-  "block.chart.hint": "直近1時間の残量と予測",
+  "block.chart.hint": "直近1時間・6時間・1日の残量と電力、予測付き",
   "block.stats.label": "統計",
   "block.stats.hint": "入出力エネルギーとバッテリー稼働時間、日・週・累計",
   "block.station_settings.label": "ステーションの設定",
@@ -233,7 +233,9 @@
 
   "chart.title": "残量",
   "chart.now": "現在",
-  "chart.onBattery": "網掛け: バッテリー稼働",
+  "chart.in": "入力",
+  "chart.out": "出力",
+  "chart.onBattery": "バッテリー稼働",
   "chart.waiting": "読み取りごとにグラフが埋まります。",
 
   "stats.period.today.label": "今日",

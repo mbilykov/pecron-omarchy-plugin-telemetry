@@ -207,7 +207,7 @@ Pecron app and read the value back.
 | Real capacity | amp-hours counted / change in charge | In BATTERY, as ≈ 2917 Wh · 95 %, or how far the current run has got. See [Notes](#notes). |
 | Full charges | all-time energy in / capacity | In the STATS block, as ≈ 3.1. Rough: charging losses count as charged. |
 | Lifetime losses | (lifetime charged − lifetime delivered) / lifetime charged | In the STATS block's station counters, as ≈ 12 %, once 5 full charges have come in: the charge stored now counts as lost. |
-| History and forecast | samples saved on every reading | The CHARGE chart: the last hour from `history.chart`, time on battery shaded, a dashed forecast at the present rate. Today, 7 days and tracked periods in STATS from `history.periods`. See `pecron_bridge/history.py`. |
+| History and forecast | samples saved on every reading | The CHARGE chart: charge and power in and out over 1 h, 6 h or 24 h from `history.chart` (every reading, or a point a minute or five), time on battery shaded, a dashed forecast at the present rate. Today, 7 days and tracked periods in STATS from `history.periods`. See `pecron_bridge/history.py`. |
 | Data age, offline | time of the last good poll | Already in the widget. |
 
 ### Grid

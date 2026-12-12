@@ -223,7 +223,7 @@ test("the chart: last hour, gaps, spans on battery and the forecast", () => {
   assert.equal(g.spans.length, 1)
   assert.equal(Math.round(g.spans[0].width), 10) // 60 s of 5400 s over 900 px
   // 30 min of a 60 min run from 80 % to empty: 40 %.
-  assert.equal(Model.chartForecast(t, true).soc, 40)
+  assert.equal(Model.chartForecast(t, true, 1800).soc, 40)
   assert.equal(g.low, 35)
   assert.equal(g.high, 95)
   assert.equal(g.nowX, 600)
@@ -280,4 +280,47 @@ test("open blocks: the chart by default, kept as they were left", () => {
   assert.deepEqual(Model.blocksWith(["chart"], "stats", true), ["chart", "stats"])
   assert.deepEqual(Model.blocksWith(["chart", "stats"], "chart", false), ["stats"])
   assert.deepEqual(Model.blocksWith(["chart"], "chart", true), ["chart"])
+})
+
+
+test("chart spans: the setting, labels and seconds", () => {
+  assert.equal(Model.chartSpanSetting("6h"), "6h")
+  assert.equal(Model.chartSpanSetting("2h"), "1h")
+  assert.equal(Model.chartSpanSeconds("24h"), 86400)
+  assert.deepEqual(Model.chartSpans(S).map(s => s.label), ["1h", "6h", "24h"])
+})
+
+test("a longer span forecasts half as far ahead, and joins the bridge's points", () => {
+  const now = 10_000_000 * 1000
+  const end = now / 1000
+  // The day's points cover 5 minutes each; a missed reading leaves 400 s.
+  const points = [0, 1, 2, 3].map(k => [end - 3000 + k * 400, 90 - k, 0, 100, 50])
+  const t = { soc: 87, state: "discharging", minutes: 87 * 60 }
+  const g = Model.chartGeometry(points, t, true, now, 1200, 100, { span: 86400, gap: 630 })
+  assert.equal(g.segments.length, 1)
+  assert.equal(g.future, 43200)
+  // 12 h of an 87 h run.
+  assert.equal(Math.round(Model.chartForecast(t, true, g.future).soc), 75)
+  assert.equal(g.nowX, 800)
+  // The same points with the default gap fall apart.
+  assert.equal(Model.chartGeometry(points, t, true, now, 1200, 100, { span: 86400 }).segments.length, 4)
+})
+
+test("the power band: input up, output down, to one peak", () => {
+  const now = 10_000_000 * 1000
+  const end = now / 1000
+  const points = [
+    [end - 90, 80, 0, 0, 200],
+    [end - 60, 80, 0, 400, 100],
+    [end - 30, 80, 0, null, null],
+    [end, 80, 0, 0, 0]
+  ]
+  const g = Model.chartGeometry(points, {}, true, now, 5400, 100, { span: 3600, powerHeight: 40 })
+  assert.equal(g.power.peak, 400)
+  // Input: one area over the first two points, from the middle up to the top.
+  assert.match(g.power.into, /^M 3510 20 L 3510 20 L 3540 0 L 3540 20 Z$/)
+  // Output: below the middle, 200 W of 400 W is half way down.
+  assert.match(g.power.out, /^M 3510 20 L 3510 30 L 3540 25 L 3540 20 Z$/)
+  const none = Model.chartGeometry([], {}, true, now, 5400, 100, { powerHeight: 40 })
+  assert.deepEqual(none.power, { into: "", out: "", peak: 0 })
 })

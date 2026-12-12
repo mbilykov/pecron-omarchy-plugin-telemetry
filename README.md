@@ -201,19 +201,23 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `criticalCharge` | `10` | Charge in percent where the red starts, 5 to 95 in steps of 5. |
 | `powerGuard` | `false` | Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on. Under COMPUTER in settings; see below. |
 | `hiddenBlocks` | `[]` | Panel blocks left out, from `chart`, `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
+| `chartSpan` | `"1h"` | How far back the CHARGE chart goes: `1h`, `6h` or `24h`. Picked on the chart. |
 | `openBlocks` | `["chart"]` | Panel blocks left open, from the same ids. Saved when a block is opened or folded, so it stays as it was left, across restarts too. |
 
 CHARGE, STATS and STATION SETTINGS, under the outputs, open and close on a
 click on their title, or on the summary line they show while closed, and
 stay as they were left. CHARGE
-charts the charge over the last hour, shades the time on battery, and draws
-a dashed forecast for the next half hour at the present rate. STATS shows
+charts the charge over the last hour, 6 hours or day, picked above it, with
+power in and out below on the same time axis. It shades the time on battery
+and draws a dashed forecast at the present rate for half as long again as
+the span. STATS shows
 energy in and out, net, time on battery and full charges for today, the
 last 7 days or all the widget has tracked, and the station's own counters
 (all time and this session, with rough lifetime losses). The station keeps
 no history, so the bridge keeps its own on every reading, in
-`~/.local/state/pecron/history.json`: the last hour's charge, and energy and
-time on battery for the last 7 days and in all. Energy comes from the
+`~/.local/state/pecron/history.json`: every reading of the last hour, a
+point a minute for the last day, and energy and time on battery for the last
+7 days and in all. Energy comes from the
 station's all-time counters; time on battery counts while the pack gives
 power, not its own slow drain. STATION SETTINGS has the station's own settings,
 such as ECO, buzzer, screen and key brightness, AC charging speed and when it
@@ -350,6 +354,7 @@ such as a running `pecron-monitor`, shares this limit.
 
 ```bash
 ./pecron-bridge status
+./pecron-bridge --chart-span 6h history # the widget's own history, no station needed; 1h, 6h or 24h
 ./pecron-bridge set ac on
 ./pecron-bridge set dc off
 ./pecron-bridge set ac dc off # both in one write

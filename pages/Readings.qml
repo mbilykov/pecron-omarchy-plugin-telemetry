@@ -19,6 +19,8 @@ Column {
   signal settingsRequested()
   // A block was opened or folded, for the settings to keep.
   signal blockFolded(string id, bool open)
+  // A span was picked on the chart, for the settings to keep.
+  signal chartSpanPicked(string id)
   // A folding block opened: the panel scrolls it into view.
   signal revealRequested(Item item)
 
@@ -369,6 +371,7 @@ Column {
     width: parent.width
     theme: page.theme
     station: page.station
+    onSpanPicked: id => page.chartSpanPicked(id)
     expanded: page.openBlocks.indexOf("chart") >= 0
     onExpandedChanged: {
       page.blockFolded("chart", expanded)

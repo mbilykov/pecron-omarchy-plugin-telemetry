@@ -214,7 +214,7 @@
   "bar.runtime.hint": "auch am Netz",
 
   "block.chart.label": "Verlauf",
-  "block.chart.hint": "Ladung der letzten Stunde, mit Prognose",
+  "block.chart.hint": "Ladung und Leistung der letzten Stunde, 6 Stunden oder des Tages, mit Prognose",
   "block.stats.label": "Statistik",
   "block.stats.hint": "Energie ein und aus und Zeit im Akkubetrieb, nach Tag, Woche und insgesamt",
   "block.station_settings.label": "Stationseinstellungen",
@@ -234,7 +234,9 @@
 
   "chart.title": "LADUNG",
   "chart.now": "jetzt",
-  "chart.onBattery": "Schattiert: Akkubetrieb",
+  "chart.in": "Leistung ein",
+  "chart.out": "Leistung aus",
+  "chart.onBattery": "Akkubetrieb",
   "chart.waiting": "Der Verlauf füllt sich mit jeder Messung.",
 
   "stats.period.today.label": "Heute",

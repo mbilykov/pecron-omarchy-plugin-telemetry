@@ -213,7 +213,7 @@
   "bar.runtime.hint": "nawet przy zasilaniu z sieci",
 
   "block.chart.label": "Wykres",
-  "block.chart.hint": "naładowanie z ostatniej godziny, z prognozą",
+  "block.chart.hint": "naładowanie i moc z ostatniej godziny, 6 godzin lub doby, z prognozą",
   "block.stats.label": "Statystyki",
   "block.stats.hint": "energia na wejściu i wyjściu oraz czas na baterii: dzień, tydzień i łącznie",
   "block.station_settings.label": "Ustawienia stacji",
@@ -233,7 +233,9 @@
 
   "chart.title": "NAŁADOWANIE",
   "chart.now": "teraz",
-  "chart.onBattery": "Zacienione: praca na baterii",
+  "chart.in": "Moc wejścia",
+  "chart.out": "Moc wyjścia",
+  "chart.onBattery": "Na baterii",
   "chart.waiting": "Wykres wypełnia się z każdym odczytem.",
 
   "stats.period.today.label": "Dziś",

@@ -34,6 +34,8 @@ QtObject {
   // on; Panel.qml keeps the menu's rows in step with it.
   readonly property bool powerGuard: host.setting("powerGuard", false) === true
   readonly property var hiddenBlocks: Model.hiddenBlocks(host.setting("hiddenBlocks", []))
+  // The chart's span; see Model.CHART_SPANS.
+  readonly property string chartSpan: Model.chartSpanSetting(host.setting("chartSpan", Model.DEFAULT_CHART_SPAN))
   // Ids of the blocks left open; see Model.openBlocks.
   readonly property var openBlocks: Model.openBlocks(host.setting("openBlocks", Model.DEFAULT_OPEN_BLOCKS))
 

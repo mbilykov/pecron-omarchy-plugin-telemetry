@@ -849,35 +849,65 @@ function clockAt(ms) {
   return pad(at.getHours()) + ":" + pad(at.getMinutes())
 }
 
-// The charge chart: the last CHART_PAST seconds of the widget's record,
-// then CHART_FUTURE of forecast at the present rate, dashed.
-var CHART_PAST = 3600
-var CHART_FUTURE = 1800
-// Points further apart than this are not joined, as the bridge counts them.
+// The charge chart: the last span of the widget's record, then half as long
+// again of forecast at the present rate, dashed. The span is the Chart span
+// setting, which the bridge takes as --chart-span.
+var CHART_SPANS = [
+  { id: "1h", hours: 1 },
+  { id: "6h", hours: 6 },
+  { id: "24h", hours: 24 }
+]
+var DEFAULT_CHART_SPAN = "1h"
+// Points further apart than this are not joined, unless the bridge says
+// otherwise for points that each cover several minutes.
 var CHART_GAP = 330
 // The charge axis spans at least this many points, in steps of CHART_STEP.
 var CHART_MIN_SPAN = 10
 var CHART_STEP = 5
 
-// Where the charge goes from now at the present rate, within the chart's
-// future: { minutes, soc }, or null when it holds steady or is unknown.
-function chartForecast(t, online) {
+function chartSpanSetting(value) {
+  var id = String(value)
+  return CHART_SPANS.some(function(span) { return span.id === id }) ? id : DEFAULT_CHART_SPAN
+}
+
+function chartSpans(S) {
+  return CHART_SPANS.map(function(span) {
+    return { id: span.id, label: S.t("setting.duration.h", S.num(span.hours)) }
+  })
+}
+
+function chartSpanSeconds(id) {
+  var span = CHART_SPANS.filter(function(s) { return s.id === chartSpanSetting(id) })[0]
+  return span.hours * 3600
+}
+
+// Where the charge goes from now at the present rate, within future
+// seconds: { minutes, soc }, or null when it holds steady or is unknown.
+function chartForecast(t, online, future) {
   if (!online || !isNumber(t.soc) || !isNumber(t.minutes) || t.minutes <= 0) return null
   if (t.state !== "charging" && t.state !== "discharging") return null
   var target = t.state === "charging" ? 100 : 0
-  var minutes = Math.min(t.minutes, CHART_FUTURE / 60)
+  var minutes = Math.min(t.minutes, (future || 1800) / 60)
   return { minutes: minutes, soc: t.soc + (target - t.soc) * minutes / t.minutes }
 }
 
-// The chart drawn in a width × height box, now in ms:
+// The chart drawn in a width × height box, now in ms. points are the
+// bridge's [t, soc, on battery, in W, out W]; options are span and gap, in
+// seconds, and powerHeight, the power band's height. Returns
 // { segments: [[{x, y}]], spans: [{x, width}], forecast: {x1, y1, x2, y2},
-//   low, high, nowX }. A segment breaks where the record has a gap; spans
-// shade the time on battery.
-function chartGeometry(points, t, online, now, width, height) {
+//   low, high, nowX, past, future, power: { into, out, peak } }.
+// A segment breaks where the record has a gap; spans shade the time on
+// battery. The power band has input above its middle and output below,
+// each an SVG path to fill, to the same scale up to peak watts.
+function chartGeometry(points, t, online, now, width, height, options) {
+  options = options || {}
+  var past = options.span || 3600
+  var future = past / 2
+  var gap = options.gap || CHART_GAP
   var end = now / 1000
-  var start = end - CHART_PAST
+  var start = end - past
   var shown = (points || []).filter(function(p) { return p[0] >= start && p[0] <= end && isNumber(p[1]) })
-  var forecast = chartForecast(t, online)
+  var forecast = chartForecast(t, online, future)
   var values = shown.map(function(p) { return p[1] })
   if (forecast) values.push(t.soc, forecast.soc)
   var low = 0, high = 100
@@ -889,16 +919,15 @@ function chartGeometry(points, t, online, now, width, height) {
       else low = high - CHART_MIN_SPAN
     }
   }
-  var span = CHART_PAST + CHART_FUTURE
-  var x = function(at) { return (at - start) / span * width }
+  var x = function(at) { return (at - start) / (past + future) * width }
   var y = function(soc) { return height - (soc - low) / (high - low) * height }
   var segments = [], spans = []
   for (var i = 0; i < shown.length; i++) {
     var p = shown[i], before = shown[i - 1], after = shown[i + 1]
-    if (!before || p[0] - before[0] > CHART_GAP) segments.push([])
+    if (!before || p[0] - before[0] > gap) segments.push([])
     segments[segments.length - 1].push({ x: x(p[0]), y: y(p[1]) })
     if (p[2]) {
-      var until = after && after[0] - p[0] <= CHART_GAP ? after[0] : Math.min(end, p[0] + 30)
+      var until = after && after[0] - p[0] <= gap ? after[0] : Math.min(end, p[0] + Math.max(30, gap - CHART_GAP))
       var last = spans[spans.length - 1]
       if (last && Math.abs(last.x + last.width - x(p[0])) < 0.5) last.width = x(until) - last.x
       else spans.push({ x: x(p[0]), width: x(until) - x(p[0]) })
@@ -910,8 +939,37 @@ function chartGeometry(points, t, online, now, width, height) {
     forecast: forecast ? { x1: x(end), y1: y(t.soc), x2: x(end + forecast.minutes * 60), y2: y(forecast.soc) } : null,
     low: low,
     high: high,
-    nowX: x(end)
+    nowX: x(end),
+    past: past,
+    future: future,
+    power: chartPower(shown, x, gap, options.powerHeight || 0)
   }
+}
+
+// The power band's two areas; see chartGeometry.
+function chartPower(shown, x, gap, height) {
+  var peak = 0
+  shown.forEach(function(p) { peak = Math.max(peak, isNumber(p[3]) ? p[3] : 0, isNumber(p[4]) ? p[4] : 0) })
+  var middle = height / 2
+  var area = function(index, sign) {
+    var path = "", run = []
+    var close = function() {
+      if (run.length > 1) {
+        path += "M " + run[0].x + " " + middle
+        run.forEach(function(q) { path += " L " + q.x + " " + q.y })
+        path += " L " + run[run.length - 1].x + " " + middle + " Z "
+      }
+      run = []
+    }
+    for (var i = 0; i < shown.length; i++) {
+      var p = shown[i], before = shown[i - 1]
+      if (!isNumber(p[index]) || (before && p[0] - before[0] > gap)) close()
+      if (isNumber(p[index])) run.push({ x: x(p[0]), y: middle - sign * (peak > 0 ? p[index] / peak : 0) * middle })
+    }
+    close()
+    return path.trim()
+  }
+  return { into: area(3, 1), out: area(4, -1), peak: peak }
 }
 
 // The folded chart line: "88% · empty ≈ 14:36".

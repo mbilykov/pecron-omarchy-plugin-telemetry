@@ -223,6 +223,27 @@
         "defaultValue": false
       },
       {
+        "key": "chartSpan",
+        "type": "enum",
+        "label": "Chart span",
+        "description": "How far back the CHARGE chart goes. Picked on the chart itself.",
+        "defaultValue": "1h",
+        "options": [
+          {
+            "value": "1h",
+            "label": "1 hour"
+          },
+          {
+            "value": "6h",
+            "label": "6 hours"
+          },
+          {
+            "value": "24h",
+            "label": "24 hours"
+          }
+        ]
+      },
+      {
         "key": "openBlocks",
         "type": "multiselect",
         "label": "Open panel blocks",

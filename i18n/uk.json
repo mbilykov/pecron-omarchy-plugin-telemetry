@@ -222,7 +222,7 @@
   "bar.runtime.hint": "навіть від мережі",
 
   "block.chart.label": "Графік",
-  "block.chart.hint": "заряд за останню годину, з прогнозом",
+  "block.chart.hint": "заряд і потужність за годину, 6 годин або добу, з прогнозом",
   "block.stats.label": "Статистика",
   "block.stats.hint": "енергія на вході й виході та час від батареї: за день, тиждень і весь час",
   "block.station_settings.label": "Налаштування станції",
@@ -242,7 +242,9 @@
 
   "chart.title": "ЗАРЯД",
   "chart.now": "зараз",
-  "chart.onBattery": "Затінено: робота від батареї",
+  "chart.in": "Вхід",
+  "chart.out": "Вихід",
+  "chart.onBattery": "Від батареї",
   "chart.waiting": "Графік наповнюється з кожним зчитуванням.",
 
   "stats.period.today.label": "Сьогодні",

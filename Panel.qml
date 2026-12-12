@@ -91,6 +91,7 @@ Panel {
     pollSeconds: widgetPrefs.pollSeconds
     grid: widgetPrefs.grid
     temperatureUnit: widgetPrefs.temperatureUnit
+    chartSpan: widgetPrefs.chartSpan
     onConnected: suggested => widgetPrefs.save(suggested)
     onTelemetryChanged: widgetPrefs.adoptRegion(telemetry.region)
   }
@@ -305,6 +306,7 @@ Panel {
             hiddenBlocks: widgetPrefs.hiddenBlocks
             openBlocks: widgetPrefs.openBlocks
             onBlockFolded: function(id, open) { widgetPrefs.setBlockOpen(id, open) }
+            onChartSpanPicked: function(id) { widgetPrefs.save({ chartSpan: id }) }
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }
@@ -319,6 +321,7 @@ Panel {
             hiddenBlocks: widgetPrefs.hiddenBlocks
             openBlocks: widgetPrefs.openBlocks
             onBlockFolded: function(id, open) { widgetPrefs.setBlockOpen(id, open) }
+            onChartSpanPicked: function(id) { widgetPrefs.save({ chartSpan: id }) }
             onSettingsRequested: root.settingsOpen = true
             onRevealRequested: function(item) { pageScroll.reveal(item) }
           }

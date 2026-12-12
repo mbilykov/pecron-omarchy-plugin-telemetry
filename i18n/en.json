@@ -224,7 +224,7 @@
   "bar.runtime.hint": "even while on grid",
 
   "block.chart.label": "Chart",
-  "block.chart.hint": "charge over the last hour, with a forecast",
+  "block.chart.hint": "charge and power over the last hour, 6 hours or day, with a forecast",
   "block.stats.label": "Stats",
   "block.stats.hint": "energy in and out and time on battery, by day, week and all time",
   "block.station_settings.label": "Station settings",
@@ -244,7 +244,9 @@
 
   "chart.title": "CHARGE",
   "chart.now": "now",
-  "chart.onBattery": "Shaded: running on battery",
+  "chart.in": "Power in",
+  "chart.out": "Power out",
+  "chart.onBattery": "On battery",
   "chart.waiting": "The chart fills in with each reading.",
 
   "stats.period.today.label": "Today",
