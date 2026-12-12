@@ -1,9 +1,11 @@
-# The tests and lint, on every push and pull request. They need no station,
-# cloud account or shell; see Tests in the README.
+# The tests and lint, on every push to a branch and every pull request. They
+# need no station, cloud account or shell; see Tests in the README. A tag
+# runs nothing: its commit was already tested when its branch was pushed.
 name: Tests
 
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 permissions:
