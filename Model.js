@@ -883,6 +883,8 @@ function chartSpanSeconds(id) {
 
 // Where the charge goes from now at the present rate, within future
 // seconds: { minutes, soc }, or null when it holds steady or is unknown.
+// A full pack giving a little beside the grid or the sun comes from the
+// bridge as idle, holding steady, so it gets none.
 function chartForecast(t, online, future) {
   if (!online || !isNumber(t.soc) || !isNumber(t.minutes) || t.minutes <= 0) return null
   if (t.state !== "charging" && t.state !== "discharging") return null
@@ -893,12 +895,15 @@ function chartForecast(t, online, future) {
 
 // The chart drawn in a width × height box, now in ms. points are the
 // bridge's [t, soc, on battery, in W, out W]; options are span and gap, in
-// seconds, and powerHeight, the power band's height. Returns
+// seconds, powerHeight, the power band's height, acEvents, the bridge's
+// [t, 1 if back] for AC input. Returns
 // { segments: [[{x, y}]], spans: [{x, width}], forecast: {x1, y1, x2, y2},
-//   low, high, nowX, past, future, power: { into, out, peak } }.
+//   low, high, nowX, past, future, power: { into, out, peak, peakIn, peakOut },
+//   acMarks: [{x, back}] }.
 // A segment breaks where the record has a gap; spans shade the time on
 // battery. The power band has input above its middle and output below,
-// each an SVG path to fill, to the same scale up to peak watts.
+// each an SVG path to fill, to the same scale up to peak watts: the higher
+// of peakIn and peakOut, so a small load is not blown up beside a charge.
 function chartGeometry(points, t, online, now, width, height, options) {
   options = options || {}
   var past = options.span || 3600
@@ -942,14 +947,21 @@ function chartGeometry(points, t, online, now, width, height, options) {
     nowX: x(end),
     past: past,
     future: future,
-    power: chartPower(shown, x, gap, options.powerHeight || 0)
+    power: chartPower(shown, x, gap, options.powerHeight || 0),
+    acMarks: (options.acEvents || [])
+      .filter(function(e) { return e[0] >= start && e[0] <= end })
+      .map(function(e) { return { x: x(e[0]), back: e[1] === 1 } })
   }
 }
 
 // The power band's two areas; see chartGeometry.
 function chartPower(shown, x, gap, height) {
-  var peak = 0
-  shown.forEach(function(p) { peak = Math.max(peak, isNumber(p[3]) ? p[3] : 0, isNumber(p[4]) ? p[4] : 0) })
+  var peakIn = 0, peakOut = 0
+  shown.forEach(function(p) {
+    if (isNumber(p[3])) peakIn = Math.max(peakIn, p[3])
+    if (isNumber(p[4])) peakOut = Math.max(peakOut, p[4])
+  })
+  var peak = Math.max(peakIn, peakOut)
   var middle = height / 2
   var area = function(index, sign) {
     var path = "", run = []
@@ -969,7 +981,17 @@ function chartPower(shown, x, gap, height) {
     close()
     return path.trim()
   }
-  return { into: area(3, 1), out: area(4, -1), peak: peak }
+  return { into: area(3, 1), out: area(4, -1), peak: peak, peakIn: peakIn, peakOut: peakOut }
+}
+
+// The latest AC input event as a line under the chart: "AC IN lost 3m ago
+// · 20:08", the weekday too past a day. Empty when none was recorded.
+function acStatus(S, history, now) {
+  var last = history && history.ac_last
+  if (!last) return ""
+  var at = last[0] * 1000
+  var when = now - at >= 86400000 ? Qt.locale(S.locale).dayName(new Date(at).getDay(), 1) + " " + clockAt(at) : clockAt(at)
+  return S.t(last[1] === 1 ? "chart.acBack" : "chart.acLost", shortAge(S, at, now), when)
 }
 
 // The folded chart line: "88% · empty ≈ 14:36".

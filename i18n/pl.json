@@ -235,7 +235,10 @@
   "chart.now": "teraz",
   "chart.in": "Moc wejścia",
   "chart.out": "Moc wyjścia",
+  "chart.peak": "%1 · maks. %2",
   "chart.onBattery": "Na baterii",
+  "chart.acLost": "AC IN zanikło %1 · %2",
+  "chart.acBack": "AC IN wróciło %1 · %2",
   "chart.waiting": "Wykres wypełnia się z każdym odczytem.",
 
   "stats.period.today.label": "Dziś",

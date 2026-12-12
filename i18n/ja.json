@@ -235,7 +235,10 @@
   "chart.now": "現在",
   "chart.in": "入力",
   "chart.out": "出力",
+  "chart.peak": "%1 · 最大 %2",
   "chart.onBattery": "バッテリー稼働",
+  "chart.acLost": "AC 入力 喪失 %1 · %2",
+  "chart.acBack": "AC 入力 復帰 %1 · %2",
   "chart.waiting": "読み取りごとにグラフが埋まります。",
 
   "stats.period.today.label": "今日",

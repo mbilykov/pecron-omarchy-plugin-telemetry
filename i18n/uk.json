@@ -244,7 +244,10 @@
   "chart.now": "зараз",
   "chart.in": "Вхід",
   "chart.out": "Вихід",
+  "chart.peak": "%1 · макс. %2",
   "chart.onBattery": "Від батареї",
+  "chart.acLost": "AC IN зник %1 · %2",
+  "chart.acBack": "AC IN повернувся %1 · %2",
   "chart.waiting": "Графік наповнюється з кожним зчитуванням.",
 
   "stats.period.today.label": "Сьогодні",

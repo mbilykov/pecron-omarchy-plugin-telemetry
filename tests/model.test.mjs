@@ -317,10 +317,26 @@ test("the power band: input up, output down, to one peak", () => {
   ]
   const g = Model.chartGeometry(points, {}, true, now, 5400, 100, { span: 3600, powerHeight: 40 })
   assert.equal(g.power.peak, 400)
+  assert.deepEqual([g.power.peakIn, g.power.peakOut], [400, 200])
   // Input: one area over the first two points, from the middle up to the top.
   assert.match(g.power.into, /^M 3510 20 L 3510 20 L 3540 0 L 3540 20 Z$/)
   // Output: below the middle, 200 W of 400 W is half way down.
   assert.match(g.power.out, /^M 3510 20 L 3510 30 L 3540 25 L 3540 20 Z$/)
   const none = Model.chartGeometry([], {}, true, now, 5400, 100, { powerHeight: 40 })
-  assert.deepEqual(none.power, { into: "", out: "", peak: 0 })
+  assert.deepEqual(none.power, { into: "", out: "", peak: 0, peakIn: 0, peakOut: 0 })
+})
+
+test("AC input marks and the line under the chart", () => {
+  const now = 10_000_000 * 1000
+  const end = now / 1000
+  const g = Model.chartGeometry([], {}, true, now, 5400, 100,
+    { span: 3600, acEvents: [[end - 7200, 0], [end - 1800, 0], [end - 600, 1]] })
+  assert.deepEqual(g.acMarks, [{ x: 1800, back: false }, { x: 3000, back: true }])
+  const at = end - 180
+  const clock = Model.clockAt(at * 1000)
+  assert.equal(Model.acStatus(S, { ac_last: [at, 0] }, now), `AC IN lost 3m ago · ${clock}`)
+  assert.equal(Model.acStatus(S, { ac_last: [at, 1] }, now), `AC IN back 3m ago · ${clock}`)
+  assert.equal(Model.acStatus(S, { ac_last: [end - 90000, 0] }, now).startsWith("AC IN lost 25h ago · Mon "), true)
+  assert.equal(Model.acStatus(S, { ac_last: null }, now), "")
+  assert.equal(Model.acStatus(S, null, now), "")
 })

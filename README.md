@@ -208,9 +208,13 @@ CHARGE, STATS and STATION SETTINGS, under the outputs, open and close on a
 click on their title, or on the summary line they show while closed, and
 stay as they were left. CHARGE
 charts the charge over the last hour, 6 hours or day, picked above it, with
-power in and out below on the same time axis. It shades the time on battery
-and draws a dashed forecast at the present rate for half as long again as
-the span. STATS shows
+power in and out below on the same time axis. It shades the time on battery,
+marks where AC input was lost (▼) or came back (▲), with the latest of the
+week in a line below, such as "AC IN lost 3m ago · 20:08", and draws a dashed
+forecast at the present rate for half as long again as the span. AC input
+counts as there while the station says a charger is plugged in, it reads
+above 0 W, or the outlets run in bypass; it counts as lost once two readings
+45 s apart or more show none. STATS shows
 energy in and out, net, time on battery and full charges for today, the
 last 7 days or all the widget has tracked, and the station's own counters
 (all time and this session, with rough lifetime losses). The station keeps

@@ -236,7 +236,10 @@
   "chart.now": "jetzt",
   "chart.in": "Leistung ein",
   "chart.out": "Leistung aus",
+  "chart.peak": "%1 · max. %2",
   "chart.onBattery": "Akkubetrieb",
+  "chart.acLost": "AC IN weg %1 · %2",
+  "chart.acBack": "AC IN zurück %1 · %2",
   "chart.waiting": "Der Verlauf füllt sich mit jeder Messung.",
 
   "stats.period.today.label": "Heute",

@@ -25,7 +25,10 @@ Box {
   readonly property var geometry: Model.chartGeometry(
     block.current ? block.history.chart : [], block.telemetry, block.station.online,
     block.station.now, plot.width, plot.height,
-    { span: block.span, gap: block.current ? block.history.chart_gap : 0, powerHeight: powerBand.height })
+    { span: block.span, gap: block.current ? block.history.chart_gap : 0, powerHeight: powerBand.height,
+      acEvents: block.current ? block.history.ac_events : [] })
+  readonly property string acLine: Model.acStatus(block.theme.strings, block.history, block.station.now)
+  readonly property bool acBack: !!block.history && !!block.history.ac_last && block.history.ac_last[1] === 1
   // A line needs two readings in a row.
   readonly property bool drawn: block.geometry.segments.some(segment => segment.length > 1)
   readonly property var latest: {
@@ -174,6 +177,34 @@ Box {
         }
       }
 
+      // AC input lost (▼) or back (▲).
+      Repeater {
+        model: block.geometry.acMarks
+
+        Item {
+          required property var modelData
+          readonly property color markColor: modelData.back ? block.inColor : block.outColor
+          x: Math.round(modelData.x)
+          height: plot.height
+
+          Rectangle {
+            width: 1
+            height: parent.height
+            color: Qt.rgba(parent.markColor.r, parent.markColor.g, parent.markColor.b, 0.7)
+          }
+
+          Text {
+            x: -width / 2 + 0.5
+            y: plot.height - height + Style.space(2)
+            textFormat: Text.PlainText
+            text: modelData.back ? "▲" : "▼"
+            color: parent.markColor
+            font.family: block.theme.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+        }
+      }
+
       // The latest reading.
       Rectangle {
         visible: block.latest !== null
@@ -200,25 +231,17 @@ Box {
       }
     }
 
-    // Power: in above the middle, out below, to the peak either way.
+    // Power: in above the middle, out below, on one scale up to the higher
+    // peak, marked once at the top: the bottom edge is the same watts out.
+    // Each direction's own peak is in the legend.
     Text {
       anchors.right: powerBand.left
       anchors.rightMargin: Style.space(6)
       y: powerBand.y
       textFormat: Text.PlainText
       text: Model.watts(block.theme.strings, block.geometry.power.peak)
-      color: block.inColor
-      font.family: block.theme.fontFamily
-      font.pixelSize: Style.font.caption
-    }
-
-    Text {
-      anchors.right: powerBand.left
-      anchors.rightMargin: Style.space(6)
-      y: powerBand.y + powerBand.height - height
-      textFormat: Text.PlainText
-      text: Model.watts(block.theme.strings, block.geometry.power.peak)
-      color: block.outColor
+      color: block.fg
+      opacity: 0.6
       font.family: block.theme.fontFamily
       font.pixelSize: Style.font.caption
     }
@@ -298,6 +321,17 @@ Box {
     }
   }
 
+  Text {
+    visible: block.expanded && block.acLine !== ""
+    width: block.innerWidth
+    textFormat: Text.PlainText
+    text: (block.acBack ? "▲ " : "▼ ") + block.acLine
+    color: block.acBack ? block.inColor : block.outColor
+    font.family: block.theme.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    elide: Text.ElideRight
+  }
+
   // The legend: power in and out, and the shading when there is any.
   Flow {
     visible: block.expanded
@@ -306,8 +340,10 @@ Box {
 
     Repeater {
       model: [
-        { color: block.inColor, text: block.theme.strings.t("chart.in"), shown: true },
-        { color: block.outColor, text: block.theme.strings.t("chart.out"), shown: true },
+        { color: block.inColor, shown: true,
+          text: block.theme.strings.t("chart.peak", block.theme.strings.t("chart.in"), Model.watts(block.theme.strings, block.geometry.power.peakIn)) },
+        { color: block.outColor, shown: true,
+          text: block.theme.strings.t("chart.peak", block.theme.strings.t("chart.out"), Model.watts(block.theme.strings, block.geometry.power.peakOut)) },
         { color: block.shade, text: block.theme.strings.t("chart.onBattery"), shown: block.geometry.spans.length > 0 }
       ]
 

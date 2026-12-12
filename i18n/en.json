@@ -246,7 +246,10 @@
   "chart.now": "now",
   "chart.in": "Power in",
   "chart.out": "Power out",
+  "chart.peak": "%1 · max %2",
   "chart.onBattery": "On battery",
+  "chart.acLost": "AC IN lost %1 · %2",
+  "chart.acBack": "AC IN back %1 · %2",
   "chart.waiting": "The chart fills in with each reading.",
 
   "stats.period.today.label": "Today",
