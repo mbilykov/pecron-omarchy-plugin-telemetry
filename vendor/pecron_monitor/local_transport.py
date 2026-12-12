@@ -20,10 +20,11 @@ from protocol import (
     _fields_to_kv,
     _ttlv_build_bytes_field,
     _ttlv_build_packet,
+    _ttlv_check_write_result,
     _ttlv_encode_number,
     _ttlv_parse_fields,
     _ttlv_parse_packet,
-    _ttlv_write_result_ok,
+    _validate_control_write,
 )
 
 log = logging.getLogger("pecron")
@@ -374,7 +375,12 @@ class LocalTransport:
                 return {}
 
     def send_control(
-        self, data_point_id: int, value, ctrl_type: str = "BOOL", verify: bool = True
+        self,
+        data_point_id: int,
+        value,
+        ctrl_type: str = "BOOL",
+        verify: bool = True,
+        validate_range: bool = True,
     ) -> bool:
         """Send a control command over local TCP and (by default) verify it took effect.
 
@@ -385,6 +391,11 @@ class LocalTransport:
         the data point, falls back to "best-effort True" with a warning since
         we have no field name to read back against.
 
+        When `self.controls` contains an entry for `data_point_id`, enforces
+        read-only (`access`) and TSL range (`values`/`min`/`max`) checks before
+        sending (issue #125). Pass `validate_range=False` to bypass range bounds
+        (read-only checks still apply).
+
         Pass `verify=False` for transient control codes that the device
         intentionally auto-reverts (e.g. `high_frequency_reporting`, see
         issue #50). With verification disabled this skips the post-write
@@ -392,6 +403,15 @@ class LocalTransport:
         """
         if not self.connected:
             return False
+
+        field, ctrl = self._control_for_data_point(data_point_id)
+        if ctrl is not None:
+            err = _validate_control_write(
+                ctrl, value, code=field, check_range=validate_range, ctrl_type=ctrl_type
+            )
+            if err:
+                log.error("%s", err)
+                return False
 
         sent = self._send_control_packet(data_point_id, value, ctrl_type)
         if not sent:
@@ -447,13 +467,15 @@ class LocalTransport:
                         continue
 
                     payload = parsed.get("payload", b"")
-                    if _ttlv_write_result_ok(payload):
+                    decrypt = self._decrypt if self._iv is not None else None
+                    accepted, fields = _ttlv_check_write_result(payload, decrypt=decrypt)
+                    if accepted:
                         log.info("Local control write accepted (cmd=0x7036)")
                         return True
 
                     log.warning(
                         "Local control write rejected (cmd=0x7036, fields=%s, payload=%s)",
-                        _ttlv_parse_fields(payload),
+                        fields,
                         payload.hex(),
                     )
                     return False
@@ -529,14 +551,19 @@ class LocalTransport:
         log.debug("Write to %s confirmed by read-back: value=%r", field, actual)
         return True
 
-    def _field_for_data_point(self, data_point_id: int):
-        """Reverse-lookup the TSL code for a data_point_id from self.controls."""
+    def _control_for_data_point(self, data_point_id: int):
+        """Reverse-lookup (code, info) for a data_point_id from self.controls."""
         if not self.controls:
-            return None
+            return None, None
         for code, info in self.controls.items():
             try:
                 if info.get("id") == data_point_id:
-                    return code
+                    return code, info
             except AttributeError:
                 continue
-        return None
+        return None, None
+
+    def _field_for_data_point(self, data_point_id: int):
+        """Reverse-lookup the TSL code for a data_point_id from self.controls."""
+        code, _ = self._control_for_data_point(data_point_id)
+        return code

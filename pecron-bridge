@@ -786,9 +786,9 @@ class WriteRefused(BridgeError):
 
 def write_result(payload, decrypt):
     """The result a 0x7036 packet carries: field 1, 0 when the station took
-    the write. An F3000LFP encrypts it like any other payload; the vendored
-    _ttlv_write_result_ok reads it plain, so it would take every write on
-    one for a refusal. None when it cannot be read."""
+    the write. An F3000LFP encrypts it like any other payload. Unlike the
+    vendored _ttlv_check_write_result, this keeps the code for the error.
+    None when it cannot be read."""
     (protocol,) = vendored("protocol")
     candidates = []
     if payload and len(payload) % 16 == 0:

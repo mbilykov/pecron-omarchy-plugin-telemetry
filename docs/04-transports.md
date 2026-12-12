@@ -34,9 +34,10 @@ encrypted like any other payload: field 1 is 0 when it took the write. A
 packet of several fields gets one result, within about 0.3 s on the
 F3000LFP, followed by a 0x0014 echo of each written field. A nonzero result
 is reported as a refusal at once, without retries or confirming reads; with
-no result in 8 s, the reads decide. The vendored `_ttlv_write_result_ok`
-reads the result without decrypting it, so the bridge reads it itself
-(pecron-monitor issue #125).
+no result in 8 s, the reads decide. pecron-monitor decrypts the result
+since 0.8.8 (issue #125); the bridge still reads it itself, to keep the
+result code for the error and to let an unreadable result through to the
+confirming reads.
 
 The F3000LFP answers 0 even to writes it should not take: `key_light_us` 9,
 out of its 0-3, was stored as 9, and the read-only `battery_percentage` was
