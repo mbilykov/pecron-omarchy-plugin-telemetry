@@ -21,6 +21,7 @@ from .config import (
 )
 from .discovery import relocate, remember_home
 from .errors import BridgeError, NotConfigured, SetupError, StoreError
+from .history import record_history
 from .power_guard import set_power_guard
 from .readings import GRID_SETTINGS, SWITCH_CODES
 from .setup import (
@@ -102,7 +103,9 @@ def run(args):
             result = status(config, station)
         # Under the lock, so two runs never count the same reading.
         if result.get("soc") is not None:
-            result["measured_capacity"] = track_capacity(station.device, result, time.time())
+            now = time.time()
+            result["measured_capacity"] = track_capacity(station.device, result, now)
+            result["history"] = record_history(station.device, result, now)
         return result
 
 
