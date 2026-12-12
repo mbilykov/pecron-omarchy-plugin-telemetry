@@ -217,7 +217,8 @@ above 0 W, or the outlets run in bypass; it counts as lost once two readings
 45 s apart or more show none. STATS shows
 energy in and out, net, time on battery and full charges for today, the
 last 7 days or all the widget has tracked, and the station's own counters
-(all time and this session, with rough lifetime losses). The station keeps
+(all time and this session, with rough lifetime losses). The 7 days have a
+bar per day, in and out; point at one for its totals. The station keeps
 no history, so the bridge keeps its own on every reading, in
 `~/.local/state/pecron/history.json`: every reading of the last hour, a
 point a minute for the last day, and energy and time on battery for the last

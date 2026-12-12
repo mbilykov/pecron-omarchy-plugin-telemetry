@@ -826,6 +826,43 @@ function batteryTime(S, period) {
   return S.t("stats.batteryTime", spent, S.tn("stats.spells", period.spells))
 }
 
+// The week's days as bars, oldest first: { date (ms, local midnight), label
+// (short weekday), today, recorded, in, out (Wh or null), inShare, outShare
+// (0..1 of the week's biggest flow) }. Empty from a bridge that keeps none.
+function dayBars(S, history) {
+  var days = history && history.days
+  if (!days || !days.length) return []
+  var bars = days.map(function(day, index) {
+    var parts = String(day.date).split("-").map(Number)
+    var at = new Date(parts[0], parts[1] - 1, parts[2])
+    return {
+      date: at.getTime(),
+      label: Qt.locale(S.locale).dayName(at.getDay(), 1),
+      today: index === days.length - 1,
+      recorded: !!day.energy,
+      in: energyIn(day.energy),
+      out: energyOut(day.energy),
+      battery_s: day.battery_s,
+      spells: day.spells
+    }
+  })
+  var peak = bars.reduce(function(top, bar) { return Math.max(top, bar.in || 0, bar.out || 0) }, 0)
+  bars.forEach(function(bar) {
+    bar.inShare = peak > 0 ? (bar.in || 0) / peak : 0
+    bar.outShare = peak > 0 ? (bar.out || 0) / peak : 0
+  })
+  return bars
+}
+
+// The line under the bars, for the day pointed at: "Wed 10 Dec · in 1.2 kWh
+// · out 340 Wh · on battery 2h10m, 3 times".
+function dayLine(S, bar) {
+  if (!bar) return ""
+  var when = bar.today ? S.t("stats.period.today.label") : Qt.locale(S.locale).toString(new Date(bar.date), "ddd d MMM")
+  if (!bar.recorded) return S.t("stats.day.none", when)
+  return S.t("stats.day.line", when, energyAmount(S, bar.in), energyAmount(S, bar.out), batteryTime(S, bar))
+}
+
 // The folded stats line: today's in and out from the widget's record, or
 // the station's all-time totals from a bridge that keeps none.
 function statsSummary(S, energy, history) {

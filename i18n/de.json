@@ -258,6 +258,8 @@
   "stats.spells": { "one": "%1-mal", "other": "%1-mal" },
   "stats.losses": "Verluste",
   "stats.summaryToday": "Ein %1 · aus %2, heute",
+  "stats.day.line": "%1: ein %2 · aus %3 · im Akkubetrieb %4",
+  "stats.day.none": "%1: keine Messwerte",
 
   "prefs.layout": "LAYOUT",
   "prefs.powerUnits": "LEISTUNGSEINHEIT",

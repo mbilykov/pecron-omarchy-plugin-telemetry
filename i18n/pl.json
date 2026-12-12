@@ -257,6 +257,8 @@
   "stats.spells": { "one": "%1 raz", "few": "%1 razy", "many": "%1 razy", "other": "%1 razy" },
   "stats.losses": "Straty",
   "stats.summaryToday": "Wejście %1 · wyjście %2, dziś",
+  "stats.day.line": "%1: wejście %2 · wyjście %3 · na baterii %4",
+  "stats.day.none": "%1: brak odczytów",
 
   "prefs.layout": "UKŁAD",
   "prefs.powerUnits": "JEDNOSTKI MOCY",

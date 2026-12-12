@@ -15,7 +15,7 @@ const LANGUAGES = ["en", "uk", "de", "pl", "ja"]
 const source = readFileSync(join(ROOT, "Model.js"), "utf8")
 const names = [...source.matchAll(/^(?:function|var)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1])
 const Model = new Function("Qt", `${source}\nreturn { ${names.join(", ")} }`)({
-  locale: () => ({ dayName: () => "Mon" })
+  locale: () => ({ dayName: () => "Mon", toString: () => "Mon 8 Dec" })
 })
 
 const catalog = code => JSON.parse(readFileSync(join(ROOT, "i18n", `${code}.json`), "utf8"))
@@ -339,4 +339,26 @@ test("AC input marks and the line under the chart", () => {
   assert.equal(Model.acStatus(S, { ac_last: [end - 90000, 0] }, now).startsWith("AC IN lost 25h ago · Mon "), true)
   assert.equal(Model.acStatus(S, { ac_last: null }, now), "")
   assert.equal(Model.acStatus(S, null, now), "")
+})
+
+test("the week's days as bars, scaled to the busiest flow", () => {
+  const history = {
+    days: [
+      { date: "2026-12-08", energy: null, battery_s: 0, spells: 0 },
+      { date: "2026-12-09", energy: { ac_in: 2000, pv_in: 0, ac_out: 500, dc_out: 0 }, battery_s: 0, spells: 0 },
+      { date: "2026-12-10", energy: { ac_in: 0, pv_in: 0, ac_out: 900, dc_out: 100 }, battery_s: 7800, spells: 3 }
+    ]
+  }
+  const bars = Model.dayBars(S, history)
+  assert.equal(bars.length, 3)
+  assert.equal(new Date(bars[0].date).getDate(), 8)
+  assert.deepEqual(bars.map(b => [b.recorded, b.today, b.in, b.out]),
+    [[false, false, null, null], [true, false, 2000, 500], [true, true, 0, 1000]])
+  assert.deepEqual(bars.map(b => [b.inShare, b.outShare]), [[0, 0], [1, 0.25], [0, 0.5]])
+  assert.equal(Model.dayLine(S, bars[0]), "Mon 8 Dec: no readings")
+  assert.equal(Model.dayLine(S, bars[1]), "Mon 8 Dec: in 2.00 kWh · out 500 Wh · on battery not at all")
+  assert.equal(Model.dayLine(S, bars[2]), "Today: in 0 Wh · out 1.00 kWh · on battery 2h10m, 3 times")
+  assert.deepEqual(Model.dayBars(S, null), [])
+  assert.deepEqual(Model.dayBars(S, { days: [] }), [])
+  assert.equal(Model.dayLine(S, null), "")
 })

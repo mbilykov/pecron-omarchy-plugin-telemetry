@@ -3,9 +3,9 @@ import qs.Commons
 import "../Model.js" as Model
 
 // Energy in and out, and time on battery, for a period picked above them:
-// today, the last 7 days and all the widget has tracked, from its own
-// record (the bridge's history), or the station's own counters, all time
-// and this session side by side. Folds to one line of today's totals; the
+// today, the last 7 days, with a bar chart of its days, and all the widget
+// has tracked, from its own record (the bridge's history), or the station's
+// own counters, all time and this session side by side. Folds to one line of today's totals; the
 // page keeps it open or folded across restarts.
 Box {
   id: block
@@ -55,6 +55,15 @@ Box {
     font.family: block.theme.fontFamily
     font.pixelSize: Style.font.caption
     wrapMode: Text.Wrap
+  }
+
+  // The week, day by day.
+  DayBars {
+    visible: block.expanded && block.period === "week"
+    width: block.innerWidth
+    theme: block.theme
+    history: block.history
+    opacity: block.station.online ? 1 : 0.5
   }
 
   // A period of the widget's record.

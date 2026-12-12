@@ -268,6 +268,8 @@
   "stats.spells": { "one": "%1 time", "other": "%1 times" },
   "stats.losses": "Losses",
   "stats.summaryToday": "In %1 · out %2, today",
+  "stats.day.line": "%1: in %2 · out %3 · on battery %4",
+  "stats.day.none": "%1: no readings",
 
   "prefs.layout": "LAYOUT",
   "prefs.powerUnits": "POWER UNITS",

@@ -266,6 +266,8 @@
   "stats.spells": { "one": "%1 раз", "few": "%1 рази", "many": "%1 разів", "other": "%1 разу" },
   "stats.losses": "Втрати",
   "stats.summaryToday": "Вхід %1 · вихід %2, сьогодні",
+  "stats.day.line": "%1: вхід %2 · вихід %3 · від батареї %4",
+  "stats.day.none": "%1: немає зчитувань",
 
   "prefs.layout": "МАКЕТ",
   "prefs.powerUnits": "ОДИНИЦІ ПОТУЖНОСТІ",

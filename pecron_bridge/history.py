@@ -107,6 +107,12 @@ def added(*periods):
     return total
 
 
+def week_days(reference):
+    """The local dates of the week to a time, oldest first, today last."""
+    today = datetime.date.fromisoformat(day_of(reference))
+    return [(today - datetime.timedelta(days=k)).isoformat() for k in range(DAYS_KEPT - 1, -1, -1)]
+
+
 def day_period(day):
     return {
         "energy": counters_between(day.get("base"), day.get("last")),
@@ -261,12 +267,12 @@ def history_view(state, span=DEFAULT_CHART_SPAN):
     seconds = CHART_SPANS.get(span, CHART_SPANS[DEFAULT_CHART_SPAN])[0]
     if "since" not in state:
         return {"chart": [], "chart_span": seconds, "chart_gap": MAX_GAP, "since": None, "periods": {},
-                "ac_events": [], "ac_last": None, "ac_in": None}
+                "days": [], "ac_events": [], "ac_last": None, "ac_in": None}
     points, gap = chart_points(state, span)
     days = state.get("days", {})
     reference = state["last"]["t"]
-    today_key = day_of(reference)
-    week_keys = {day_of(reference - k * 86400) for k in range(DAYS_KEPT)}
+    week = week_days(reference)
+    today_key = week[-1]
     empty = {"energy": {}, "battery_s": 0, "spells": 0}
     since = state["since"]
     events = state.get("ac_events", [])
@@ -278,9 +284,13 @@ def history_view(state, span=DEFAULT_CHART_SPAN):
         "chart_span": seconds,
         "chart_gap": gap,
         "since": since["at"],
+        "days": [
+            {"date": k, **(day_period(days[k]) if k in days else {"energy": None, "battery_s": 0, "spells": 0})}
+            for k in week
+        ],
         "periods": {
             "today": day_period(days[today_key]) if today_key in days else empty,
-            "week": added(*(day_period(days[k]) for k in sorted(days) if k in week_keys)),
+            "week": added(*(day_period(days[k]) for k in week if k in days)),
             "tracked": {
                 "energy": counters_between(since.get("totals"), state["last"].get("totals")),
                 "battery_s": round(state.get("battery_s", 0)),

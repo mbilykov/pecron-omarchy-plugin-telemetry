@@ -257,6 +257,8 @@
   "stats.spells": { "other": "%1 回" },
   "stats.losses": "損失",
   "stats.summaryToday": "入力 %1 · 出力 %2、今日",
+  "stats.day.line": "%1: 入力 %2 · 出力 %3 · バッテリー駆動 %4",
+  "stats.day.none": "%1: 読み取りなし",
 
   "prefs.layout": "レイアウト",
   "prefs.powerUnits": "電力の単位",

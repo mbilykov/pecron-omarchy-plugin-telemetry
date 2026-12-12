@@ -90,6 +90,34 @@ def test_the_week_adds_up_its_days_and_drops_older_ones(record):
     assert len(state["days"]) == history.DAYS_KEPT
 
 
+def test_the_week_lists_each_day_oldest_first(record):
+    day = 86400
+    record(NOON - 2 * day, ac_in=1000, ac_out=500, current=-2.0)
+    record(NOON - 2 * day + 60, ac_in=1000, ac_out=520, current=-2.0)
+    record(NOON, ac_in=1300, ac_out=520, current=0.0)
+    result = record(NOON + 60, ac_in=1350, ac_out=530, current=0.0)
+    days = result["days"]
+    assert [d["date"] for d in days] == [f"2026-12-{n:02}" for n in range(4, 11)]
+    # No reading on the 9th: no energy, rather than none used.
+    assert days[-2] == {"date": "2026-12-09", "energy": None, "battery_s": 0, "spells": 0}
+    assert days[-3]["energy"]["ac_out"] == 20
+    assert (days[-3]["battery_s"], days[-3]["spells"]) == (60, 1)
+    # Today counts from the reading on the 8th, the one before its first.
+    assert days[-1]["energy"]["ac_in"] == 350
+    assert days[-1]["energy"] == result["periods"]["today"]["energy"]
+    assert all(d["energy"] is None for d in days[:4])
+
+
+def test_the_week_counts_days_by_date_over_a_clock_change(record):
+    # 7 days back by the calendar, whatever the day's length.
+    assert history.week_days(local(2026, 3, 30, 0, 30)) == [f"2026-03-{n}" for n in range(24, 31)]
+    assert history.week_days(local(2026, 10, 26, 23, 30)) == [f"2026-10-{n}" for n in range(20, 27)]
+
+
+def test_no_record_lists_no_days(tmp_path):
+    assert history.read_history(path=str(tmp_path / "none.json"))["history"]["days"] == []
+
+
 def test_a_reset_counter_counts_from_zero(record):
     record(NOON, ac_in=5000)
     result = record(NOON + 60, ac_in=40)
