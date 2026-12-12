@@ -202,40 +202,101 @@ function faultAdvice(S, name) {
   return S.t("fault.advice.other")
 }
 
-// The station's settings the panel changes, as `pecron-bridge setting` takes
-// them: on/off ones, and ones picked from options, by index. The names are
-// from the F3000's TSL; see docs/telemetry-fields.md. Their label, hint,
-// options and short name are setting.<code>.<field> in i18n/.
-var STATION_SETTINGS = [
-  { code: "eco_onoff_us" },
-  { code: "beep_voice_us" },
-  { code: "false_touch_us" },
-  { code: "auto_light_flag_as" },
-  { code: "ac_charging_power_ios", options: 5, short: true },
-  { code: "key_light_us", options: 4, short: true },
-  { code: "device_standy_times_as", options: 5, short: true },
-  { code: "screen_power_statistics_mode_us", options: 5 }
+// The station's settings the panel changes, as the bridge lists them in
+// setting_specs: { code, group, type, desc } and, for an ENUM, its values and
+// their names from the station's TSL, which differ between models. The
+// panel orders and names them by group: setting.<group>.label, .hint and,
+// for the folded line, .short in i18n/. A group with no label keeps the
+// TSL's own name. See docs/telemetry-fields.md.
+var SETTING_ORDER = [
+  "eco", "buzzer", "touchLock", "autoDim", "screenBrightness", "keyBrightness",
+  "batteryIndicator", "led", "screenOff", "screenStats",
+  "standby", "noOutputOff", "acStandby", "dcStandby",
+  "acChargingSpeed", "acMemory", "dcMemory", "outputMemory"
 ]
+var SETTING_SHORT = { acChargingSpeed: true, keyBrightness: true, standby: true }
 
-function stationSettings(S) {
-  return STATION_SETTINGS.map(function(s) {
-    var fields = ["label", "hint"]
-    if (s.options) fields.push("options")
-    if (s.short) fields.push("short")
-    return translated(S, [s], "setting", fields)[0]
+// TSL option names the panel translates, as setting.option.<key>; some
+// models name them only in Chinese.
+var SETTING_OPTIONS = {
+  "never": "never", "永不": "never",
+  "off": "off", "not bright": "off",
+  "sos": "sos",
+  "dim light": "dim", "slightly bright": "dim",
+  "highlight": "bright",
+  "pv input energy": "pvIn", "pv输入电量": "pvIn",
+  "mains input energy": "gridIn", "市电输入电量": "gridIn",
+  "dc output energy": "dcOut", "dc输出电量": "dcOut",
+  "ac output energy": "acOut", "ac输出电量": "acOut",
+  "battery output energy": "batteryOut", "电池使用电量": "batteryOut",
+  "output energy": "out"
+}
+var SETTING_DURATION = /^(\d+)\s*(s|secs?|seconds?|m|mins?|minutes?|h|hours?|d|days?)$/i
+
+// An option's name as shown: a duration in the language's units, a known
+// name translated, a percentage or any other name as the TSL has it.
+function settingOption(S, name) {
+  var text = String(name).trim()
+  var duration = SETTING_DURATION.exec(text)
+  if (duration) {
+    var unit = duration[2].charAt(0).toLowerCase()
+    if (unit === "s") return S.t("setting.duration.s", duration[1])
+    if (unit === "m") return S.t("setting.duration.min", duration[1])
+    if (unit === "h") return S.t("setting.duration.h", duration[1])
+    return S.t("setting.duration.d", duration[1])
+  }
+  var key = SETTING_OPTIONS[text.toLowerCase()]
+  if (key) return S.t("setting.option." + key)
+  return /^\d+\s*%$/.test(text) ? text.replace(/\s+/g, "") : text
+}
+
+function stationSettings(S, specs) {
+  if (!Array.isArray(specs)) return []
+  var rank = function(spec) {
+    var i = SETTING_ORDER.indexOf(spec.group)
+    return i < 0 ? SETTING_ORDER.length : i
+  }
+  var sorted = specs.slice().sort(function(a, b) { return rank(a) - rank(b) })
+  return sorted.map(function(spec) {
+    var label = S.entry("setting." + spec.group + ".label")
+    var s = {
+      code: spec.code,
+      group: spec.group,
+      label: label || spec.desc || spec.code,
+      hint: label ? (S.entry("setting." + spec.group + ".hint") || "") : ""
+    }
+    if (spec.type === "ENUM" && Array.isArray(spec.values)) {
+      s.values = spec.values
+      s.options = spec.values.map(function(value, i) {
+        var names = spec.names || []
+        return settingOption(S, names[i] !== undefined ? names[i] : value)
+      })
+    }
+    if (SETTING_SHORT[spec.group] && s.options) s.short = S.entry("setting." + spec.group + ".short") || ""
+    return s
   })
 }
 
+// The name of the option a setting is on, or undefined.
+function settingOptionName(setting, value) {
+  if (!setting.values) return undefined
+  var i = setting.values.indexOf(value)
+  return i < 0 ? undefined : setting.options[i]
+}
+
 // The settings block's line while folded: the ones most worth a glance.
-function settingsSummary(S, value) {
+function settingsSummary(S, value, specs) {
   var parts = []
-  var eco = value("eco_onoff_us")
-  if (typeof eco === "boolean") parts.push(S.t(eco ? "setting.summary.ecoOn" : "setting.summary.ecoOff"))
-  var settings = stationSettings(S)
+  var settings = stationSettings(S, specs)
   for (var i = 0; i < settings.length; i++) {
     var s = settings[i]
     var v = value(s.code)
-    if (s.short && typeof v === "number" && s.options[v] !== undefined) parts.push(s.short + " " + s.options[v])
+    if (s.group === "eco" && typeof v === "boolean") {
+      parts.push(S.t(v ? "setting.summary.ecoOn" : "setting.summary.ecoOff"))
+      continue
+    }
+    var name = s.short ? settingOptionName(s, v) : undefined
+    if (name !== undefined) parts.push(s.short + " " + name)
   }
   return parts.join(" · ")
 }

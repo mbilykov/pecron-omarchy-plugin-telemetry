@@ -167,10 +167,11 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 
 STATS and STATION SETTINGS, under the outputs, open and close on a click on
 their title, or on the summary line they show while closed. STATS has the
-station's energy counters. STATION SETTINGS has ECO, buzzer,
-anti-misoperation, screen dimming, AC charging speed (20-100 %), key
-brightness, when the station turns itself off, and which counter its screen
-shows. Clicks apply at once in the panel and go to the station together 1.5 s
+station's energy counters. STATION SETTINGS has the station's own settings,
+such as ECO, buzzer, screen and key brightness, AC charging speed and when it
+turns itself off: those of a fixed list its model has, with the options its
+TSL gives (see [Station settings](docs/telemetry-fields.md#station-settings)).
+Clicks apply at once in the panel and go to the station together 1.5 s
 after the last one, in a single write confirmed by a reading
 (`./pecron-bridge settings CODE=on|off|N ...`). A setting the station did not
 take returns to its real value, with the reason under the outputs. A page taller than the screen

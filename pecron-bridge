@@ -195,18 +195,54 @@ WIFI_ATTEMPTS_BEFORE_BLE = 2
 BLE_RETRY_DELAY = 1.0
 CONFIRM_ATTEMPTS = 6
 CONTROLS = {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
-# Station settings the panel may change, with the values each takes: BOOL
-# ones on or off, ENUM ones by index, named in the product's TSL (see
-# docs/telemetry-fields.md). high_frequency_reporting is left out.
-STATION_SETTINGS = {
-    "eco_onoff_us": "BOOL",
-    "beep_voice_us": "BOOL",
-    "false_touch_us": "BOOL",
-    "auto_light_flag_as": "BOOL",
-    "ac_charging_power_ios": range(5),           # 20, 40, 60, 80, 100 %
-    "key_light_us": range(4),                    # off, 10, 50, 100 %
-    "device_standy_times_as": range(5),          # 30 min, 2 h, 6 h, 24 h, 7 days
-    "screen_power_statistics_mode_us": range(5), # PV in, mains in, DC out, AC out, battery out
+# Station settings the panel may change, by TSL code, each with the group the
+# panel names and orders it by: codes that differ between models but mean the
+# same setting share a group. Only these are offered; output voltage and
+# frequency, battery limits, bypass and input modes, and the like are left
+# out on purpose (see docs/telemetry-fields.md). An ENUM's values and their
+# names come from the product's TSL, saved at setup in tsl_cache, as they
+# differ between models.
+SETTING_GROUPS = {
+    "eco_onoff_us": "eco",
+    "eco_quite_mode_as": "eco",
+    "eco_mode_us": "eco",
+    "beep_voice_us": "buzzer",
+    "buzzer_sound_as": "buzzer",
+    "false_touch_us": "touchLock",
+    "device_touch_locking_as": "touchLock",
+    "device_touch_lock_as": "touchLock",
+    "auto_light_flag_as": "autoDim",
+    "machine_screen_light_as": "screenBrightness",
+    "machine_screen_light_us": "screenBrightness",
+    "device_screen_brightness_as": "screenBrightness",
+    "key_light_us": "keyBrightness",
+    "machine_btn_light_us": "keyBrightness",
+    "battery_indicator_us": "batteryIndicator",
+    "led_status_hm": "led",
+    "screen_off_time_st": "screenOff",
+    "screen_power_statistics_mode_us": "screenStats",
+    "device_standy_times_as": "standby",
+    "device_standby_time_st": "standby",
+    "noastime_io": "noOutputOff",
+    "ac_standby_time_st": "acStandby",
+    "dc_standby_time_st": "dcStandby",
+    "ac_charging_power_ios": "acChargingSpeed",
+    "ac_output_memory_lab": "acMemory",
+    "ac_nor_open_lab": "acMemory",
+    "dc_output_memory_lab": "dcMemory",
+    "dc_nor_open_lab": "dcMemory",
+    "output_io_memory_us": "outputMemory",
+    "MemoryOutput_us": "outputMemory",
+}
+# An ENUM's names for a tsl_cache saved before setup kept its values (before
+# pecron-monitor 0.8.8): the F3000LFP's, values 0 up.
+SETTING_FALLBACK_NAMES = {
+    "ac_charging_power_ios": ["20%", "40%", "60%", "80%", "100%"],
+    "key_light_us": ["OFF", "10%", "50%", "100%"],
+    "device_standy_times_as": ["30Minute", "2Hour", "6Hour", "24Hour", "7Day"],
+    "screen_power_statistics_mode_us": [
+        "PV Input Energy", "Mains Input Energy", "DC Output Energy", "AC Output Energy", "Battery Output Energy",
+    ],
 }
 
 # The station's fault alarm, an ENUM sent only while a fault is on, and the
@@ -1467,6 +1503,8 @@ class Station:
         self.auth_key = auth_key
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
+        # The settings the panel may change on this station; see station_settings.
+        self.offered = station_settings(self.controls)
         key = model_key(device.get("name"))
         self.model = {
             "capacity_wh": rounded(BATTERY_CAPACITY_WH.get(key)),
@@ -1549,7 +1587,8 @@ class Station:
             # How the reading arrived, for the panel's connection mark.
             reading = {**snapshot(kv, self.extract_soc, self.extract_power, self.model), "transport": name}
             reading.update(self.faults(kv))
-            reading["settings"] = {code: kv[code] for code in STATION_SETTINGS if code in kv}
+            reading["settings"] = {code: kv[code] for code in self.offered if code in kv}
+            reading["setting_specs"] = [{"code": code, **spec} for code, spec in self.offered.items()]
             if read_at is not None:
                 reading["read_at"] = round(read_at, 3)
             return reading
@@ -1622,15 +1661,15 @@ class Station:
         )
 
     def settings(self, pairs):
-        """Change STATION_SETTINGS, given as CODE=VALUE, in one write, and
-        confirm each in a reading."""
+        """Change this station's settings, given as CODE=VALUE, in one write,
+        and confirm each in a reading."""
         changes, what = {}, {}
         for pair in pairs:
             code, _, value = pair.partition("=")
-            allowed = STATION_SETTINGS.get(code)
-            if allowed is None:
-                raise BridgeError(f"{code} is not a setting the panel changes")
-            if allowed == "BOOL":
+            setting = self.offered.get(code)
+            if setting is None:
+                raise BridgeError(f"{code} is not a setting the panel changes on this station")
+            if setting["type"] == "BOOL":
                 if value not in ("on", "off"):
                     raise BridgeError(f"{code} takes on or off")
                 changes[code] = value == "on"
@@ -1639,10 +1678,10 @@ class Station:
                     changes[code] = int(value)
                 except ValueError as error:
                     raise BridgeError(f"{code} takes a number") from error
-                if changes[code] not in allowed:
-                    raise BridgeError(f"{code} takes {allowed.start} to {allowed.stop - 1}")
-            label = (self.controls.get(code) or {}).get("desc") or code
-            what[code] = f"{label} {value}" if allowed == "BOOL" else f"{label} to {value}"
+                if changes[code] not in setting["values"]:
+                    raise BridgeError(f"{code} takes one of {', '.join(map(str, setting['values']))}")
+            label = setting["desc"]
+            what[code] = f"{label} {value}" if setting["type"] == "BOOL" else f"{label} to {value}"
         if not changes:
             raise BridgeError("no settings given")
         return self.change(
@@ -1714,9 +1753,9 @@ def cloud_call(function, *args):
         raise SetupError("network", "cannot reach the Pecron cloud; check the internet connection") from error
 
 
-def fault_labels(token, region, product_key):
-    """The product's fault alarm names by code, from its full TSL, which the
-    vendored get_product_tsl leaves out. {} when they can't be had."""
+def product_properties(token, region, product_key):
+    """The product's full TSL properties, which the vendored get_product_tsl
+    boils down. [] when they can't be had."""
     request = urllib.request.Request(
         region["base_url"] + f"/v2/binding/enduserapi/productTSL?pk={product_key}"
     )
@@ -1724,13 +1763,69 @@ def fault_labels(token, region, product_key):
     try:
         with urllib.request.urlopen(request, timeout=CLOUD_TIMEOUT) as response:
             data = json.loads(response.read()).get("data") or {}
+        return [prop for prop in data.get("properties") or [] if isinstance(prop, dict)]
     except (OSError, ValueError, AttributeError):
-        return {}
-    for prop in data.get("properties") or []:
+        return []
+
+
+def fault_labels(properties):
+    """The product's fault alarm names by code, from its full TSL."""
+    for prop in properties:
         if prop.get("code") == FAULT_CODE:
             return {str(spec["value"]): spec["name"] for spec in prop.get("specs") or []
                     if "value" in spec and spec.get("name")}
     return {}
+
+
+def with_option_names(controls, properties):
+    """controls with each ENUM's option names from the full TSL as names, in
+    the order of its values, which the vendored get_product_tsl leaves out."""
+    specs = {prop.get("code"): prop.get("specs") for prop in properties}
+    for code, entry in controls.items():
+        if not isinstance(entry, dict) or not entry.get("values") or not isinstance(specs.get(code), list):
+            continue
+        named = {}
+        for spec in specs[code]:
+            try:
+                named[int(str(spec.get("value")).strip())] = str(spec.get("name") or "").strip()
+            except (AttributeError, ValueError):
+                continue
+        entry["names"] = [named.get(value) or str(value) for value in entry["values"]]
+    return controls
+
+
+def station_settings(controls):
+    """The settings in SETTING_GROUPS this station's TSL has and lets write,
+    by code: group, type and desc, and for an ENUM its values and their names.
+    An ENUM with no values saved falls back to SETTING_FALLBACK_NAMES, or is
+    left out."""
+    settings = {}
+    for code, group in SETTING_GROUPS.items():
+        entry = controls.get(code)
+        if not isinstance(entry, dict) or "W" not in str(entry.get("access", "R")).upper():
+            continue
+        kind = str(entry.get("type", "")).upper()
+        desc = str(entry.get("desc") or code).strip()
+        # Three models name this the screen's timeout rather than the station's.
+        if code == "noastime_io" and "screen" in desc.lower():
+            group = "screenOff"
+        setting = {"group": group, "type": kind, "desc": desc}
+        if kind == "ENUM":
+            values = entry.get("values")
+            if values:
+                names = entry.get("names")
+                if not isinstance(names, list) or len(names) != len(values):
+                    names = [str(value) for value in values]
+            elif code in SETTING_FALLBACK_NAMES:
+                names = SETTING_FALLBACK_NAMES[code]
+                values = list(range(len(names)))
+            else:
+                continue
+            setting.update(values=list(values), names=list(names))
+        elif kind != "BOOL":
+            continue
+        settings[code] = setting
+    return settings
 
 
 def account_devices(devices):
@@ -2191,7 +2286,10 @@ class Setup:
 
         progress("Fetching the station's key")
         controls = cloud_call(self.cloud.get_product_tsl, token, region, product_key)
-        faults = fault_labels(token, region, product_key)
+        properties = product_properties(token, region, product_key)
+        faults = fault_labels(properties)
+        if controls:
+            with_option_names(controls, properties)
         try:
             auth_key = cloud_call(self.cloud.get_auth_key, token, region, product_key, device_key)
         except RuntimeError as error:

@@ -15,7 +15,8 @@ Box {
 
   foldable: true
   summary: block.station.settingPending ? block.theme.strings.t("common.changing")
-    : Model.settingsSummary(block.theme.strings, function(code) { return block.station.settingValue(code) })
+    : Model.settingsSummary(block.theme.strings, function(code) { return block.station.settingValue(code) },
+      block.station.telemetry.setting_specs)
   title: block.theme.strings.t("setting.title")
 
   // Folded again whenever the panel closes, so it opens on the summary.
@@ -36,7 +37,8 @@ Box {
   }
 
   Repeater {
-    model: block.expanded && block.known ? Model.stationSettings(block.theme.strings) : []
+    model: block.expanded && block.known
+      ? Model.stationSettings(block.theme.strings, block.station.telemetry.setting_specs) : []
 
     Item {
       id: setting
@@ -91,11 +93,13 @@ Box {
           }
         }
 
-        Row {
+        // Up to six options on a line; more go on two.
+        Flow {
           id: options
           width: parent.width
           spacing: Style.space(6)
           readonly property int count: setting.modelData.options ? setting.modelData.options.length : 1
+          readonly property int perLine: count > 6 ? Math.ceil(count / 2) : count
 
           Repeater {
             model: setting.modelData.options || []
@@ -104,12 +108,13 @@ Box {
               required property string modelData
               required property int index
               theme: block.theme
-              width: (options.width - options.spacing * (options.count - 1)) / options.count
+              readonly property var optionValue: setting.modelData.values[index]
+              width: Math.floor((options.width - options.spacing * (options.perLine - 1)) / options.perLine)
               name: modelData
               centered: true
-              selected: setting.value === index
-              onPicked: if (block.usable && setting.value !== index)
-                block.station.setSetting(setting.modelData.code, index)
+              selected: setting.value === optionValue
+              onPicked: if (block.usable && setting.value !== optionValue)
+                block.station.setSetting(setting.modelData.code, optionValue)
             }
           }
         }

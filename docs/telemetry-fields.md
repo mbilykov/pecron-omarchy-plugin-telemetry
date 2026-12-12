@@ -62,7 +62,7 @@ Declared in the TSL but missing from the read:
 ## Station settings
 
 All of these are marked writable (RW) in the TSL. The panel's STATION SETTINGS
-block changes all but high-frequency reporting, through `pecron-bridge
+block changes them, except high-frequency reporting, through `pecron-bridge
 settings`, and confirms each change in a reading, as it does the AC and DC
 switches. Several settings go in one write packet, which the station applies
 field by field, BOOL and ENUM alike (tested over Wi-Fi).
@@ -72,7 +72,60 @@ one), as `_ttlv_parse_fields` reads them; the bridge encodes them with the
 vendored `_ttlv_encode_number`. pecron-monitor before 0.8.6 left the byte out,
 so the station dropped its ENUM writes. The station stores an ENUM value out
 of its range as it is (`key_light_us` 9 was taken), so the bridge allows only
-the values in `STATION_SETTINGS`; see [write results](04-transports.md#write-results).
+the values the station's TSL lists; see [write results](04-transports.md#write-results).
+
+### Other models
+
+The same setting has different codes, and the same code different options,
+on different models: across the 51 products in the cloud's product list
+(2026-12-12), `ac_charging_power_ios` alone comes in eight variants, such as
+20-100 % in five steps, 25-100 % in four, and values 0, 10 … 100. So setup
+keeps each ENUM's values (`values`, from pecron-monitor 0.8.8's
+`get_product_tsl`) and their names (`names`, from the full `productTSL`) in
+`tsl_cache`, and the panel shows the options the station's own TSL gives. A
+`tsl_cache` saved before that has neither: the bridge then uses the
+F3000LFP's values and names for the four ENUMs below, and leaves out any
+other ENUM until the station is connected again.
+
+Only a fixed list of codes is offered, `SETTING_GROUPS` in `pecron-bridge`,
+each in a group that names and orders it in the panel (`setting.<group>.*` in
+`i18n/`):
+
+| Group | Codes | Models |
+|-------|-------|--------|
+| eco | `eco_onoff_us`, `eco_quite_mode_as`, `eco_mode_us` | 33 |
+| buzzer | `beep_voice_us`, `buzzer_sound_as` | 14 |
+| touchLock | `false_touch_us`, `device_touch_locking_as`, `device_touch_lock_as` | 20 |
+| autoDim | `auto_light_flag_as` | 37 |
+| screenBrightness | `machine_screen_light_as`, `machine_screen_light_us`, `device_screen_brightness_as` | 37 |
+| keyBrightness | `key_light_us`, `machine_btn_light_us` | 12 |
+| batteryIndicator | `battery_indicator_us` | 2 |
+| led | `led_status_hm` | 13 |
+| screenOff | `screen_off_time_st`; `noastime_io` where the TSL calls it the screen-off time | 5 |
+| screenStats | `screen_power_statistics_mode_us` | 9 |
+| standby | `device_standy_times_as`, `device_standby_time_st` | 25 |
+| noOutputOff | `noastime_io` | 34 |
+| acStandby | `ac_standby_time_st` | 2 |
+| dcStandby | `dc_standby_time_st` | 1 |
+| acChargingSpeed | `ac_charging_power_ios` | 34 |
+| acMemory | `ac_output_memory_lab`, `ac_nor_open_lab` | 9 |
+| dcMemory | `dc_output_memory_lab`, `dc_nor_open_lab` | 7 |
+| outputMemory | `output_io_memory_us`, `MemoryOutput_us` | 5 |
+
+Option names are shown translated where the panel knows them
+(`setting.option.*`, some only in Chinese in the TSL), durations such as
+`30Minute` or `48 Hours` in the language's units (`setting.duration.*`), and
+anything else, such as percentages, as the TSL has it.
+
+Left out on purpose, though writable: AC output voltage and frequency,
+battery charge and discharge limits, battery coding, the bypass and UPS
+switches, DC and XT60 input modes, output source priority, generator charging,
+the output switches (the panel's AC and DC), fault alarm codes,
+high-frequency reporting, and test codes such as `bool_hm`. Only the F3000LFP's
+eight settings below have been tried on a station; the rest are as the TSL
+describes them.
+
+The F3000LFP's (product key `p11wPr`):
 
 | Value | Field | Type | Sample | Description |
 |-------|-------|------|--------|-------------|

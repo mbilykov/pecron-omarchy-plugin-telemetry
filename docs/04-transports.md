@@ -43,7 +43,7 @@ The F3000LFP answers 0 even to writes it should not take: `key_light_us` 9,
 out of its 0-3, was stored as 9, and the read-only `battery_percentage` was
 "accepted" too (written with its own value, so nothing changed). A refusal
 has not been seen from it, so the bridge checks values itself before
-writing (`STATION_SETTINGS`).
+writing, against the values in the station's TSL (`station_settings`).
 
 ## Bluetooth
 

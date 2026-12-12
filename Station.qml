@@ -379,7 +379,7 @@ Item {
   }
 
   // Queues a station setting; value is a bool for an on/off setting, else
-  // the option's index. Clicks on one setting keep only the last value, and
+  // the option's value. Clicks on one setting keep only the last value, and
   // one that ends where the station already is leaves the queue.
   function setSetting(code, value) {
     if (!station.online) return
