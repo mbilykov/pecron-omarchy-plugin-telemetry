@@ -207,6 +207,7 @@ def test_f3000lfp_reading():
     assert reading["minutes"] == 900
     assert reading["voltage"] == 53.1
     assert reading["temperature"] == 24
+    assert reading["temperatures"] == {}
     assert (reading["ac_out_w"], reading["ac_out_v"], reading["ac_out_hz"]) == (80, 230, 50)
     assert reading["output_w"] == 80
     assert reading["dc_in_w"] == 0  # declared, not sent
@@ -498,3 +499,17 @@ def test_every_product_has_a_status_code():
     for key in PRODUCTS:
         codes = {prop["code"] for prop in PRODUCTS[key]["properties"]}
         assert codes & set(readings.STATUS_CODES), PRODUCTS[key]["name"]
+
+
+def test_other_temperatures_when_the_model_sends_them():
+    assert readings.temperatures({"inverter_temp": 41, "battery_temp": 28.6, "charging_plate_temp": 33.2}) == {
+        "inverter": 41, "battery": 29, "charger": 33,
+    }
+    # Only those sent; a bad value is left out.
+    assert readings.temperatures({"battery_temp": 27.4, "inverter_temp": "x"}) == {"battery": 27}
+    assert readings.temperatures({}) == {}
+
+
+def test_every_temperature_code_is_in_some_product():
+    codes = {prop["code"] for product in PRODUCTS.values() for prop in product["properties"]}
+    assert set(readings.TEMPERATURE_CODES.values()) <= codes

@@ -31,6 +31,7 @@ The bridge's `status` command currently passes on only part of this. See
 | Pack voltage | `host_packet_data_jdb.host_packet_voltage` | 53.08 | V. |
 | Pack current | `host_packet_data_jdb.host_packet_current` | −0.74 | A. Negative means discharging. |
 | Pack temperature | `host_packet_data_jdb.host_packet_temp` | 26 | °C; the panel shows °F when its Temperature setting says so. |
+| Other temperatures | `inverter_temp`, `battery_temp`, `charging_plate_temp` | absent | °C, in the TSL of the E2400XXX, E3600, E3600LFP and E3800LFP only; the battery's and charging board's to 0.1, the inverter's whole. Shown, in whole degrees, when a reading has them. Not tried on a station: how `battery_temp` differs from the pack temperature, which those models also have, is unknown. |
 | Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). On an F3000LFP it went from 1 to 0 with `device_status_hm` when the mains cable was pulled. |
 | Extra packs | `charging_pack_data_jdb[0..5]` | 6 empty slots | Per slot: number, status (4 = not connected), V, A, °C, %. |
 | Extra pack connected | `add_bat_status_hm` | false | Flag. |

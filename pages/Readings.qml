@@ -269,6 +269,18 @@ Column {
       }
     }
 
+    // Temperatures some models give besides the pack's; none for most.
+    Repeater {
+      model: Model.temperatureRows(page.tr, page.telemetry, page.station.temperatureUnit)
+
+      InfoPair {
+        required property var modelData
+        theme: page.theme
+        label: modelData.label
+        value: modelData.value
+      }
+    }
+
     // Counted by the bridge in amp-hours over long runs of charge or
     // discharge; see track_capacity in pecron-bridge.
     InfoPair {

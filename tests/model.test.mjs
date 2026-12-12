@@ -362,3 +362,12 @@ test("the week's days as bars, scaled to the busiest flow", () => {
   assert.deepEqual(Model.dayBars(S, { days: [] }), [])
   assert.equal(Model.dayLine(S, null), "")
 })
+
+test("other temperatures, those the model sends", () => {
+  const t = { temperatures: { inverter: 41, charger: 33 } }
+  assert.deepEqual(Model.temperatureRows(S, t, "C").map(r => [r.id, r.label, r.value]),
+    [["inverter", "Inverter temp", "41 °C"], ["charger", "Charger temp", "33 °C"]])
+  assert.equal(Model.temperatureRows(S, t, "F")[0].value, "106 °F")
+  assert.deepEqual(Model.temperatureRows(S, {}, "C"), [])
+  assert.deepEqual(Model.temperatureRows(S, null, "C"), [])
+})

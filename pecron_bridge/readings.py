@@ -302,6 +302,7 @@ def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
         "capacity_wh": model.get("capacity_wh"),
         **{field: model.get(field) for field in SPEC_FIELDS},
         "temperature": rounded(nested(kv, "host_packet_data_jdb", "host_packet_temp")),
+        "temperatures": temperatures(kv),
         "input_w": input_w,
         "output_w": output_w,
         **power,
@@ -315,6 +316,20 @@ def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
         "packs": attached_packs(kv),
         "energy": energy_counters(kv),
     }
+
+
+# Temperatures some models give besides the pack's, °C, by the name the
+# panel shows them under: in the TSL of the E2400XXX, E3600, E3600LFP and
+# E3800LFP, none tried on a station. The battery's and the charging board's
+# come to 0.1 °C, the inverter's in whole degrees.
+TEMPERATURE_CODES = {"inverter": "inverter_temp", "battery": "battery_temp", "charger": "charging_plate_temp"}
+
+
+def temperatures(kv):
+    """{name: whole °C} of TEMPERATURE_CODES the reading has, in their order;
+    empty for a model with none."""
+    found = {name: rounded(kv.get(code)) for name, code in TEMPERATURE_CODES.items()}
+    return {name: value for name, value in found.items() if value is not None}
 
 
 # The station's energy counters, kWh: (session, all time) for each flow.

@@ -426,6 +426,77 @@ Column {
     }
   }
 
+  // Temperatures some models give besides the pack's, in the balance's
+  // style; none for most.
+  Rectangle {
+    id: tempBox
+    readonly property var rows: Model.temperatureRows(page.tr, page.telemetry, page.station.temperatureUnit)
+    visible: rows.length > 0
+    width: parent.width
+    height: tempRow.implicitHeight
+    color: "transparent"
+    border.width: 1
+    border.color: page.theme.faint
+    opacity: page.dimmed
+
+    Row {
+      id: tempRow
+      width: parent.width
+
+      Repeater {
+        model: tempBox.rows
+
+        Item {
+          id: tempCell
+          required property var modelData
+          required property int index
+          width: tempRow.width / tempBox.rows.length
+          implicitHeight: tempColumn.implicitHeight + Style.space(20)
+
+          Rectangle {
+            visible: tempCell.index > 0
+            width: 1
+            height: parent.height
+            color: page.theme.faint
+          }
+
+          Column {
+            id: tempColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(6)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: tempCell.modelData.label.toUpperCase()
+              color: page.fg
+              opacity: 0.6
+              font.family: page.theme.fontFamily
+              font.pixelSize: Style.font.caption
+              font.letterSpacing: 1.4
+              elide: Text.ElideRight
+            }
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: tempCell.modelData.value
+              color: page.fg
+              font.family: page.theme.fontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+              elide: Text.ElideRight
+            }
+          }
+        }
+      }
+    }
+  }
+
   // The output switches, side by side.
   Row {
     id: toggleRow

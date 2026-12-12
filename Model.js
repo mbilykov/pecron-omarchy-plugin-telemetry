@@ -162,6 +162,22 @@ function temperature(S, celsius, unitId) {
   return S.num(degrees(celsius, unitId)) + " " + temperatureLabel(unitId)
 }
 
+// Temperatures some models give besides the pack's, as the bridge's
+// `temperatures` names them, in this order.
+var TEMPERATURES = [
+  { id: "inverter" },
+  { id: "battery" },
+  { id: "charger" }
+]
+
+// Those the reading has: [{ id, label, value }]; none for most models.
+function temperatureRows(S, t, unitId) {
+  var sent = (t && t.temperatures) || {}
+  return translated(S, TEMPERATURES, "temps", ["label"])
+    .filter(function(row) { return typeof sent[row.id] === "number" })
+    .map(function(row) { row.value = temperature(S, sent[row.id], unitId); return row })
+}
+
 // "10s ago", "3m ago": the header's short form.
 function shortAge(S, updatedAt, now) {
   if (!updatedAt) return S.t("age.none")
