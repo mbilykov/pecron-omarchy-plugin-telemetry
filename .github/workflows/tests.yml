@@ -33,3 +33,14 @@ jobs:
         with:
           node-version: "24"
       - run: node --test tests/*.test.mjs
+
+  qml:
+    name: QML (qmllint)
+    runs-on: ubuntu-latest
+    # Ubuntu's Qt is too old for the plugin's QML; Arch has the Qt Omarchy runs.
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pacman -Syu --noconfirm --needed qt6-declarative
+      # .qmllint.ini says which checks need the shell and are left out.
+      - run: /usr/lib/qt6/bin/qmllint $(find . -name '*.qml' -not -path './vendor/*')
