@@ -49,7 +49,7 @@ writing, against the values in the station's TSL (`station_settings`).
 
 Not vendored: pecron-monitor's `ble_transport.py` drives the deprecated
 `gatttool` through `pexpect`, and resets the adapter with `hciconfig`, which
-needs root. The bridge's own `BleTransport` speaks ATT over a plain L2CAP
+needs root. The bridge's own `BleTransport` (`pecron_bridge/bluetooth.py`) speaks ATT over a plain L2CAP
 socket instead, with no extra packages. LE addresses in Python's `socket` need
 Python 3.14 (`cid` and `bdaddr_type`, `BDADDR_LE_PUBLIC`). The packets,
 encryption and parsing are the vendored `protocol.py`'s, the same as over TCP.
@@ -113,7 +113,7 @@ anywhere, so it is opt-in.
   three and turns `transport: cloud` back into `auto`.
 - **REST only.** Reads use `getDeviceBusinessAttributes` and switches
   `batchControlDevice`, the endpoints of the vendored `cloud_api.py`, called by
-  the bridge's own `CloudTransport` so it sees error codes and timestamps that
+  the bridge's own `CloudTransport` (`pecron_bridge/cloud.py`) so it sees error codes and timestamps that
   the vendored functions drop. No MQTT, so no `paho-mqtt`.
 - **Age.** The cloud keeps what the station last reported. Every property
   carries `createTime`, when the station sent it, and the newest becomes the

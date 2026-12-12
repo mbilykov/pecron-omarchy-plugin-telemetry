@@ -110,7 +110,7 @@ test("every allowlisted option in every product is translated", () => {
   const groups = new Set(Model.SETTING_ORDER)
   const products = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "products.json"), "utf8"))
   const codes = new Set(
-    [...readFileSync(join(ROOT, "pecron-bridge"), "utf8").matchAll(/^ {4}"(\w+)": "(\w+)",$/gm)]
+    [...readFileSync(join(ROOT, "pecron_bridge", "tsl.py"), "utf8").matchAll(/^ {4}"(\w+)": "(\w+)",$/gm)]
       .filter(m => groups.has(m[2])).map(m => m[1])
   )
   const raw = []
@@ -124,7 +124,7 @@ test("every allowlisted option in every product is translated", () => {
       }
     }
   }
-  assert.ok(codes.size > 20, "the allowlist was read from pecron-bridge")
+  assert.ok(codes.size > 20, "the allowlist was read from pecron_bridge/tsl.py")
   assert.deepEqual(raw, [])
 })
 

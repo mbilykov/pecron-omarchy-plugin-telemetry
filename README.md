@@ -361,7 +361,7 @@ at the top of `pecron-bridge`.
 
 The plugin folder can be a symlink to a working copy in
 `~/.config/omarchy/plugins`, but the shell keeps the loaded QML cached, so run `omarchy restart shell` after changing
-any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
+any `.qml` or `.js` file. The bridge is picked up on its next run.
 
 | File | Holds |
 |------|-------|
@@ -372,7 +372,8 @@ any `.qml` or `.js` file. `pecron-bridge` is picked up on its next run.
 | `pages/` | The readings pages (`Readings.qml` for layout A2, `FlowReadings.qml` for B1), the settings page and the setup page |
 | `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
 | `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
-| `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run |
+| `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run. Its commands are listed at the top; the code is in `pecron_bridge/` |
+| `pecron_bridge/` | The bridge's modules: `cli` (commands and the JSON out), `station` (one station and its transports), `wifi`, `bluetooth` and `cloud` (the transports), `readings` (a raw reading made into the panel's), `tsl` (settings and fault names from the product's data model), `setup` (connecting a station), `discovery` (finding it when its IP changes), `config` and `store` (the config file and the secret store), `capacity`, `power_guard`, `errors` and `common` |
 | `tests/` | Tests for the bridge and `Model.js`, with every Pecron product's TSL in `tests/fixtures/`; the shell never loads them |
 | `docs/` | How each part works and what was measured on the station: [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md), [discovery](docs/03-discovery.md), [transports](docs/04-transports.md), and the station's fields in [telemetry-fields.md](docs/telemetry-fields.md) |
 

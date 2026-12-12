@@ -9,15 +9,16 @@ import pytest
 from conftest import (
     F3000LFP,
     ROOT,
-    bridge,
+    make_station,
     monitor_data,
     product_tsl,
-    station,
     synthetic_reading,
 )
 
+from pecron_bridge import bluetooth, cloud, errors, readings, tsl, wifi
+
 SETTING_TYPES = ("BOOL", "ENUM")
-POWER_KEYS = tuple(bridge.POWER_FIELDS)
+POWER_KEYS = tuple(readings.POWER_FIELDS)
 
 
 # --- Settings from the TSL --------------------------------------------------
@@ -32,15 +33,15 @@ def test_settings_only_from_the_allowlist(product):
     is writable in the product's own TSL."""
     _, _, controls, properties = product
     access = {prop["code"]: prop.get("subType", "R") for prop in properties}
-    for code, setting in bridge.station_settings(controls).items():
-        assert code in bridge.SETTING_GROUPS
+    for code, setting in tsl.station_settings(controls).items():
+        assert code in tsl.SETTING_GROUPS
         assert "W" in access[code].upper()
         assert setting["type"] in SETTING_TYPES
 
 
 def test_enum_settings_name_every_value(product):
     _, _, controls, _ = product
-    for code, setting in bridge.station_settings(controls).items():
+    for code, setting in tsl.station_settings(controls).items():
         if setting["type"] != "ENUM":
             continue
         assert setting["values"], code
@@ -51,7 +52,7 @@ def test_enum_settings_name_every_value(product):
 
 def test_f3000lfp_settings():
     controls, _ = product_tsl(F3000LFP)
-    settings = bridge.station_settings(controls)
+    settings = tsl.station_settings(controls)
     assert {code: s["group"] for code, s in settings.items()} == {
         "eco_onoff_us": "eco",
         "beep_voice_us": "buzzer",
@@ -75,8 +76,8 @@ def test_old_cache_falls_back_to_f3000lfp_options():
         entry.pop("values", None)
         entry.pop("names", None)
     controls["machine_btn_light_us"] = {"id": 999, "type": "ENUM", "desc": "Key light", "access": "RW"}
-    settings = bridge.station_settings(controls)
-    for code, names in bridge.SETTING_FALLBACK_NAMES.items():
+    settings = tsl.station_settings(controls)
+    for code, names in tsl.SETTING_FALLBACK_NAMES.items():
         assert settings[code]["names"] == names
         assert settings[code]["values"] == list(range(len(names)))
     assert "machine_btn_light_us" not in settings
@@ -84,7 +85,7 @@ def test_old_cache_falls_back_to_f3000lfp_options():
 
 def test_names_must_match_values():
     controls = {"key_light_us": {"id": 1, "type": "ENUM", "access": "RW", "values": [0, 1], "names": ["only one"]}}
-    assert bridge.station_settings(controls)["key_light_us"]["names"] == ["0", "1"]
+    assert tsl.station_settings(controls)["key_light_us"]["names"] == ["0", "1"]
 
 
 def test_read_only_and_other_types_are_left_out():
@@ -92,7 +93,7 @@ def test_read_only_and_other_types_are_left_out():
         "beep_voice_us": {"id": 1, "type": "BOOL", "access": "R"},
         "screen_off_time_st": {"id": 2, "type": "INT", "access": "RW"},
     }
-    assert bridge.station_settings(controls) == {}
+    assert tsl.station_settings(controls) == {}
 
 
 @pytest.mark.parametrize("desc, group", [
@@ -101,15 +102,15 @@ def test_read_only_and_other_types_are_left_out():
 ])
 def test_noastime_group_follows_its_name(desc, group):
     controls = {"noastime_io": {"id": 1, "type": "ENUM", "access": "RW", "desc": desc, "values": [0], "names": ["never"]}}
-    assert bridge.station_settings(controls)["noastime_io"]["group"] == group
+    assert tsl.station_settings(controls)["noastime_io"]["group"] == group
 
 
 def test_fault_labels():
     _, properties = product_tsl(F3000LFP)
-    labels = bridge.fault_labels(properties)
+    labels = tsl.fault_labels(properties)
     assert labels["0"] == "Battery Pack Low Temperature"
     assert len(labels) == 72
-    assert bridge.fault_labels([]) == {}
+    assert tsl.fault_labels([]) == {}
 
 
 # --- Switches ---------------------------------------------------------------
@@ -123,33 +124,33 @@ def test_fault_labels():
 ])
 def test_switches(product_key, switches):
     controls, _ = product_tsl(product_key)
-    assert bridge.station_switches(controls) == switches
+    assert readings.station_switches(controls) == switches
 
 
 def test_switches_for_a_cache_without_any():
-    assert bridge.station_switches({}) == {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
+    assert readings.station_switches({}) == {"ac": "ac_switch_hm", "dc": "dc_switch_hm"}
 
 
 def test_switches_are_writable(product):
     _, _, controls, _ = product
-    for code in bridge.station_switches(controls).values():
+    for code in readings.station_switches(controls).values():
         assert "W" in controls[code]["access"].upper()
 
 
 def test_reading_marker():
-    assert bridge.reading_marker({}) == "ac_switch_hm"
-    assert bridge.reading_marker(product_tsl("p11vGo")[0]) == "dc_switch_hm"
-    assert bridge.reading_marker(product_tsl("p11zdE")[0]) == "ac_output_main_switch"
+    assert readings.reading_marker({}) == "ac_switch_hm"
+    assert readings.reading_marker(product_tsl("p11vGo")[0]) == "dc_switch_hm"
+    assert readings.reading_marker(product_tsl("p11zdE")[0]) == "ac_output_main_switch"
 
 
 # --- Readings ---------------------------------------------------------------
 
 def test_power_field():
     kv = {"g": {"a": 5, "port_1_input_power": 3, "port_2_input_power": "4"}}
-    assert bridge.power_field(kv, "g", ["missing", "a"]) == 5
-    assert bridge.power_field(kv, "g", [r"port_\d+_input_power"]) == 7
-    assert bridge.power_field(kv, "g", ["missing"]) is None
-    assert bridge.power_field({"g": 1}, "g", ["a"]) is None
+    assert readings.power_field(kv, "g", ["missing", "a"]) == 5
+    assert readings.power_field(kv, "g", [r"port_\d+_input_power"]) == 7
+    assert readings.power_field(kv, "g", ["missing"]) is None
+    assert readings.power_field({"g": 1}, "g", ["a"]) is None
 
 
 @pytest.mark.parametrize("total, ac, dc, expected", [
@@ -161,14 +162,14 @@ def test_power_field():
 ])
 def test_total_power(total, ac, dc, expected):
     kv = {} if total is None else {"total": total}
-    assert bridge.total_power(kv, "total", ac, dc) == expected
+    assert readings.total_power(kv, "total", ac, dc) == expected
 
 
 def test_every_product_gives_a_complete_reading(product):
     """A reading with every field the TSL lists is complete and has every
     key the panel reads; a power reading is a number or None."""
     _, _, controls, properties = product
-    s = station(controls)
+    s = make_station(controls)
     reading = s.reading(synthetic_reading(properties), "wifi")
     assert reading is not None
     assert reading["outputs"] == list(s.switches)
@@ -199,7 +200,7 @@ def test_f3000lfp_reading():
         "beep_voice_us": True,
         "FAULT_ALARM_ENUM": [0, 99],
     }
-    reading = station(controls, fault_labels={"0": "Battery Pack Low Temperature"}).reading(kv, "wifi")
+    reading = make_station(controls, fault_labels={"0": "Battery Pack Low Temperature"}).reading(kv, "wifi")
     assert reading["soc"] == 93
     assert reading["state"] == "discharging"
     assert reading["minutes"] == 900
@@ -216,7 +217,7 @@ def test_f3000lfp_reading():
 
 def test_reading_waits_for_the_last_packet():
     controls, _ = product_tsl(F3000LFP)
-    s = station(controls)
+    s = make_station(controls)
     assert s.reading({"host_packet_data_jdb": {}}, "wifi") is None
     assert s.reading({"ac_switch_hm": True}, "wifi") is None
     assert s.reading({"host_packet_data_jdb": {}, "ac_switch_hm": True}, "wifi") is not None
@@ -224,14 +225,14 @@ def test_reading_waits_for_the_last_packet():
 
 def test_a_group_sent_without_the_field_reads_none():
     kv = {"host_packet_data_jdb": {}, "ac_data_output_hm": {"ac_output_power": 10}}
-    reading = bridge.snapshot(kv, monitor_data.extract_soc)
+    reading = readings.snapshot(kv, monitor_data.extract_soc)
     assert reading["ac_out_w"] == 10
     assert reading["ac_out_v"] is None
     assert reading["dc_out_w"] == 0
 
 
 def test_an_undeclared_group_reads_none():
-    reading = bridge.snapshot({"host_packet_data_jdb": {}}, monitor_data.extract_soc, declared=lambda code: False)
+    reading = readings.snapshot({"host_packet_data_jdb": {}}, monitor_data.extract_soc, declared=lambda code: False)
     assert all(reading[key] is None for key in POWER_KEYS)
 
 
@@ -244,12 +245,12 @@ def test_an_undeclared_group_reads_none():
     (None, 0, 0, "idle"),
 ])
 def test_charge_state(current, input_w, output_w, state):
-    assert bridge.charge_state(current, input_w, output_w) == state
+    assert readings.charge_state(current, input_w, output_w) == state
 
 
 def test_slow_drain_gets_an_estimate():
     kv = {"host_packet_data_jdb": {"host_packet_electric_percentage": 50, "host_packet_voltage": 50, "host_packet_current": -0.1}}
-    reading = bridge.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
     assert reading["state"] == "discharging"
     assert reading["minutes_estimated"] is True
     assert reading["minutes"] == round(3072 * 0.5 / 5 * 60)
@@ -257,7 +258,7 @@ def test_slow_drain_gets_an_estimate():
 
 def test_energy_counters():
     kv = {"ac_charge_energy": 0.25, "total_ac_charge_energy": 12.34}
-    assert bridge.energy_counters(kv) == {"session": {"ac_in": 250}, "total": {"ac_in": 12340}}
+    assert readings.energy_counters(kv) == {"session": {"ac_in": 250}, "total": {"ac_in": 12340}}
 
 
 def test_attached_packs():
@@ -265,7 +266,7 @@ def test_attached_packs():
         {"charging_pack_status": 4},
         {"charging_pack_status": 1, "charging_pack_battery": 80.4, "charging_pack_voltage": 52.27},
     ]}
-    assert bridge.attached_packs(kv) == [{"soc": 80, "voltage": 52.3}]
+    assert readings.attached_packs(kv) == [{"soc": 80, "voltage": 52.3}]
 
 
 @pytest.mark.parametrize("value, dtype, expected", [
@@ -277,7 +278,7 @@ def test_attached_packs():
     ("oops", "INT", "oops"),
 ])
 def test_cloud_value(value, dtype, expected):
-    assert bridge.cloud_value(value, dtype) == expected
+    assert cloud.cloud_value(value, dtype) == expected
 
 
 # --- Writing ----------------------------------------------------------------
@@ -291,57 +292,57 @@ def test_cloud_value(value, dtype, expected):
 ])
 def test_settings_are_checked_before_sending(pair, error):
     controls, _ = product_tsl(F3000LFP)
-    with pytest.raises(bridge.BridgeError, match=error):
-        station(controls).settings([pair])
+    with pytest.raises(errors.BridgeError, match=error):
+        make_station(controls).settings([pair])
 
 
 def test_a_valid_setting_goes_on_to_the_station():
     """With no transports, a setting that passes the checks fails only at
     sending."""
     controls, _ = product_tsl(F3000LFP)
-    with pytest.raises(bridge.BridgeError, match="station unreachable"):
-        station(controls).settings(["key_light_us=1", "beep_voice_us=on"])
+    with pytest.raises(errors.BridgeError, match="station unreachable"):
+        make_station(controls).settings(["key_light_us=1", "beep_voice_us=on"])
 
 
 def test_no_switch_no_write():
     controls, _ = product_tsl("p11xEr")  # E-Charger-1200: DC only
-    with pytest.raises(bridge.BridgeError, match="no AC switch"):
-        station(controls).apply(["ac"], True)
+    with pytest.raises(errors.BridgeError, match="no AC switch"):
+        make_station(controls).apply(["ac"], True)
 
 
 def test_control_payload():
-    assert bridge.control_payload(5, True, "BOOL") == struct.pack(">H", (5 << 3) | 1)
-    assert bridge.control_payload(5, False, "BOOL") == struct.pack(">H", 5 << 3)
-    assert bridge.control_payload(88, 2, "ENUM")[:2] == struct.pack(">H", (88 << 3) | 2)
+    assert wifi.control_payload(5, True, "BOOL") == struct.pack(">H", (5 << 3) | 1)
+    assert wifi.control_payload(5, False, "BOOL") == struct.pack(">H", 5 << 3)
+    assert wifi.control_payload(88, 2, "ENUM")[:2] == struct.pack(">H", (88 << 3) | 2)
 
 
 def test_write_result_plain_and_encrypted():
-    cipher = bridge.AES_CBC(bytes(range(16)), bytes(16))
-    refused = bridge.control_payload(1, 3, "INT")
-    taken = bridge.control_payload(1, 0, "INT")
-    assert bridge.write_result(refused, cipher.decrypt) == 3
-    assert bridge.write_result(cipher.encrypt(refused), cipher.decrypt) == 3
-    assert bridge.write_result(cipher.encrypt(taken), cipher.decrypt) == 0
-    assert bridge.write_result(b"", cipher.decrypt) is None
-    bridge.check_write_result(cipher.encrypt(taken), cipher.decrypt)
-    with pytest.raises(bridge.WriteRefused, match="result 3"):
-        bridge.check_write_result(cipher.encrypt(refused), cipher.decrypt)
+    cipher = bluetooth.AES_CBC(bytes(range(16)), bytes(16))
+    refused = wifi.control_payload(1, 3, "INT")
+    taken = wifi.control_payload(1, 0, "INT")
+    assert wifi.write_result(refused, cipher.decrypt) == 3
+    assert wifi.write_result(cipher.encrypt(refused), cipher.decrypt) == 3
+    assert wifi.write_result(cipher.encrypt(taken), cipher.decrypt) == 0
+    assert wifi.write_result(b"", cipher.decrypt) is None
+    wifi.check_write_result(cipher.encrypt(taken), cipher.decrypt)
+    with pytest.raises(errors.WriteRefused, match="result 3"):
+        wifi.check_write_result(cipher.encrypt(refused), cipher.decrypt)
 
 
 # --- Regions, specs and translations -----------------------------------------
 
 def test_region_grid():
-    assert bridge.region_grid("na") == "110"
-    assert bridge.region_grid(None) == "110"
-    assert bridge.region_grid("eu") == "230"
-    assert bridge.spec_grid("230", {"region": "na"}) == "230"
-    assert bridge.spec_grid(None, {"region": "eu"}) == "230"
+    assert readings.region_grid("na") == "110"
+    assert readings.region_grid(None) == "110"
+    assert readings.region_grid("eu") == "230"
+    assert readings.spec_grid("230", {"region": "na"}) == "230"
+    assert readings.spec_grid(None, {"region": "eu"}) == "230"
 
 
 def test_model_specs():
-    specs = bridge.model_specs("F3000LFP", "230")
-    assert specs and set(specs) <= {*bridge.SPEC_FIELDS, "capacity_wh"}
-    assert bridge.model_specs("NO-SUCH-MODEL", "230") == {}
+    specs = readings.model_specs("F3000LFP", "230")
+    assert specs and set(specs) <= {*readings.SPEC_FIELDS, "capacity_wh"}
+    assert readings.model_specs("NO-SUCH-MODEL", "230") == {}
 
 
 def catalog(language):
@@ -352,6 +353,6 @@ def catalog(language):
 @pytest.mark.parametrize("language", ["en", "uk", "de", "pl", "ja"])
 def test_every_setting_group_is_named(language):
     strings = catalog(language)
-    for group in set(bridge.SETTING_GROUPS.values()) | {"screenOff"}:
+    for group in set(tsl.SETTING_GROUPS.values()) | {"screenOff"}:
         assert strings.get(f"setting.{group}.label"), group
         assert strings.get(f"setting.{group}.hint"), group

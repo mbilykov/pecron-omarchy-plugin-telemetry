@@ -9,7 +9,7 @@ values are from one full read of an F3000LFP on 2026-11-03: 83 % charge, AC on,
 a load of about 10 W.
 
 The bridge's `status` command currently passes on only part of this. See
-`snapshot()` in `pecron-bridge`.
+`snapshot()` in `pecron_bridge/readings.py`.
 
 ## Read from the station
 
@@ -64,7 +64,7 @@ Declared in the TSL but missing from the read:
 The fields above are the F3000LFP's. Across the 51 products in the cloud's
 product list (TSL fetched 2026-12-12), most share them, but some families
 name them differently, and the bridge reads each value from the first field
-a reading carries (`POWER_FIELDS` and `SWITCH_CODES` in `pecron-bridge`).
+a reading carries (`POWER_FIELDS` and `SWITCH_CODES` in `pecron_bridge/readings.py`).
 Only the first of each has been read from a station; the rest come from other
 models' TSL and are untested.
 
@@ -118,7 +118,7 @@ keeps each ENUM's values (`values`, from pecron-monitor 0.8.8's
 F3000LFP's values and names for the four ENUMs below, and leaves out any
 other ENUM until the station is connected again.
 
-Only a fixed list of codes is offered, `SETTING_GROUPS` in `pecron-bridge`,
+Only a fixed list of codes is offered, `SETTING_GROUPS` in `pecron_bridge/tsl.py`,
 each in a group that names and orders it in the panel (`setting.<group>.*` in
 `i18n/`):
 
@@ -231,7 +231,7 @@ a load of about 10 W showed as 0 W of output. Yet `remain_time` was 4080 min
 39 W. So the station computes runtime from the actual pack drain, which includes
 about 29 W of inverter idle draw, not from the output reading.
 
-**State comes from the pack current.** `snapshot()` in `pecron-bridge` takes the
+**State comes from the pack current.** `snapshot()` in `pecron_bridge/readings.py` takes the
 state from the sign of the pack current, with a 0.2 A dead band, and falls back
 to comparing input with output only when there is no current reading. Comparing
 input with output alone reported `idle` under a small load and hid the runtime.

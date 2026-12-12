@@ -1,0 +1,154 @@
+"""The command line: one JSON object on stdout per run."""
+
+import argparse
+import json
+import logging
+import os
+import time
+
+from .capacity import track_capacity
+from .cloud import cloud_usage
+from .common import session_lock
+from .config import (
+    DEFAULT_CONFIG,
+    IP_MODES,
+    TRANSPORT_MODES,
+    import_config,
+    ip_mode,
+    migrate_secrets,
+    move_secrets,
+    transport_mode,
+)
+from .discovery import relocate, remember_home
+from .errors import BridgeError, NotConfigured, SetupError, StoreError
+from .power_guard import set_power_guard
+from .readings import GRID_SETTINGS, SWITCH_CODES
+from .setup import (
+    Setup,
+    cloud_disable,
+    cloud_enable,
+    forget,
+    read_credentials,
+    read_request,
+    set_ip_mode,
+    set_transport,
+    unlock,
+)
+from .station import Station
+
+
+def status(config_path, station):
+    # The cloud comes last: a station found nearby, even at a new IP, beats a
+    # copy of what it last reported.
+    reading = station.read(cloud=False)
+    if reading is not None:
+        remember_home(config_path, station.device)
+        reading = {**reading, "lan_ip": station.device.get("lan_ip")}
+    else:
+        reading = relocate(config_path, station)
+    if reading is None:
+        reading = station.read(cloud=True)
+        if reading is not None:
+            reading = {**reading, "lan_ip": station.device.get("lan_ip")}
+    if reading is None:
+        reasons = [station.skipped] if station.skipped else []
+        reasons += [f"{name}: {t.last_error}" for name, t in station.transports if getattr(t, "last_error", "")]
+        raise BridgeError("station unreachable" + (f" ({'; '.join(reasons)})" if reasons else ""))
+    return {
+        "ok": True,
+        "name": station.name,
+        "lan_ip_mode": ip_mode(station.device),
+        "transport_mode": transport_mode(station.device),
+        "bluetooth": bool(station.device.get("ble_address")),
+        "cloud": bool(station.device.get("cloud")),
+        "region": station.device.get("region") or "na",
+        **cloud_usage(station.device),
+        **reading,
+    }
+
+
+def run(args):
+    config = os.path.abspath(os.path.expanduser(args.config))
+    if args.command == "power-guard":
+        return set_power_guard(args.state == "on")
+    if args.command == "import-config":
+        return import_config(os.path.expanduser(args.source), config)
+    if args.command == "migrate-secrets":
+        return migrate_secrets(config)
+    if args.command == "forget":
+        return forget(config)
+    if args.command == "unlock":
+        return unlock(config)
+    if args.command == "secret-store":
+        return move_secrets(config, args.store)
+    if args.command == "ip-mode":
+        return set_ip_mode(config, args.mode)
+    if args.command == "transport":
+        return set_transport(config, args.mode)
+    if args.command == "cloud":
+        if args.action == "enable":
+            return cloud_enable(config, read_credentials())
+        return cloud_disable(config)
+    logging.disable(logging.CRITICAL)
+    if args.command == "setup":
+        return Setup(config).run(read_request())
+    station = Station.from_config(config, args.grid)
+    with session_lock():
+        if args.command == "set":
+            result = station.apply(args.outputs, args.state == "on")
+        elif args.command == "settings":
+            result = station.settings(args.changes)
+        else:
+            result = status(config, station)
+        # Under the lock, so two runs never count the same reading.
+        if result.get("soc") is not None:
+            result["measured_capacity"] = track_capacity(station.device, result, time.time())
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Pecron local bridge")
+    parser.add_argument("--config", default=DEFAULT_CONFIG)
+    parser.add_argument("--grid", choices=sorted(GRID_SETTINGS),
+                        help="the panel's Grid voltage, for the spec-sheet ratings; "
+                             "from the account region when left out")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    setter = commands.add_parser("set")
+    setter.add_argument("outputs", nargs="+", choices=sorted(SWITCH_CODES), metavar="OUTPUT")
+    setter.add_argument("state", choices=("on", "off"))
+    settings = commands.add_parser("settings")
+    settings.add_argument("changes", nargs="+", metavar="CODE=VALUE")
+    importer = commands.add_parser("import-config")
+    importer.add_argument("source")
+    commands.add_parser("migrate-secrets")
+    commands.add_parser("setup")
+    commands.add_parser("forget")
+    commands.add_parser("unlock")
+    secret_store = commands.add_parser("secret-store")
+    secret_store.add_argument("store", choices=("secret-service", "systemd-creds"))
+    mode = commands.add_parser("ip-mode")
+    mode.add_argument("mode", choices=IP_MODES)
+    transport = commands.add_parser("transport")
+    transport.add_argument("mode", choices=TRANSPORT_MODES)
+    cloud = commands.add_parser("cloud")
+    cloud.add_argument("action", choices=("enable", "disable"))
+    guard = commands.add_parser("power-guard")
+    guard.add_argument("state", choices=("on", "off"))
+    args = parser.parse_args()
+
+    try:
+        result = run(args)
+    except NotConfigured as error:
+        result = {"ok": False, "error": str(error), "configured": False}
+    except SetupError as error:
+        result = {"ok": False, "error": str(error), "setup": error.kind}
+    except StoreError as error:
+        result = {"ok": False, "error": str(error), "store": error.kind}
+    except BridgeError as error:
+        result = {"ok": False, "error": str(error)}
+    except Exception as error:  # noqa: BLE001 - the widget has only this one channel for errors
+        result = {"ok": False, "error": f"{type(error).__name__}: {error}"}
+    print(json.dumps(result), flush=True)
+    return 0 if result.get("ok") else 1
+
