@@ -46,8 +46,8 @@ Item {
 
   function collect(item, found) {
     var kids = item.children
-    for (var i = 0; i < kids.length; i++) {
-      var kid = kids[i]
+    for (let i = 0; i < kids.length; i++) {
+      let kid = kids[i]
       if (!kid.visible || kid === nav) continue
       if (nav.isStop(kid)) found.push(kid)
       nav.collect(kid, found)
@@ -74,12 +74,12 @@ Item {
   }
 
   function find(list, item) {
-    for (var i = 0; i < list.length; i++) if (list[i].item === item) return list[i]
+    for (let i = 0; i < list.length; i++) if (list[i].item === item) return list[i]
     return null
   }
 
   function home(list) {
-    for (var i = 0; i < list.length; i++) if (list[i].item.keyHome === true) return list[i]
+    for (let i = 0; i < list.length; i++) if (list[i].item.keyHome === true) return list[i]
     return list.length > 0 ? list[0] : null
   }
 
@@ -89,8 +89,8 @@ Item {
     var cy = nav.lastRect.y + nav.lastRect.height / 2
     var best = null
     var bestDistance = Infinity
-    for (var i = 0; i < list.length; i++) {
-      var d = Math.abs(list[i].cy - cy) * 4 + Math.abs(list[i].cx - cx)
+    for (let i = 0; i < list.length; i++) {
+      let d = Math.abs(list[i].cy - cy) * 4 + Math.abs(list[i].cx - cx)
       if (d < bestDistance) {
         best = list[i]
         bestDistance = d
@@ -169,9 +169,9 @@ Item {
 
     if (dx !== 0) {
       if (typeof cur.item.keyAdjust === "function" && cur.item.keyAdjust(dx)) return
-      var side = null
-      for (var i = 0; i < list.length; i++) {
-        var s = list[i]
+      let side = null
+      for (let i = 0; i < list.length; i++) {
+        let s = list[i]
         if (s === cur || !nav.sameRow(s, cur) || (dx > 0 ? s.cx <= cur.cx : s.cx >= cur.cx)) continue
         if (!side || Math.abs(s.cx - cur.cx) < Math.abs(side.cx - cur.cx)) side = s
       }
@@ -181,16 +181,16 @@ Item {
 
     // The nearest row past the cursor's, then the stop on it nearest the column.
     var row = null
-    for (var j = 0; j < list.length; j++) {
-      var t = list[j]
+    for (let j = 0; j < list.length; j++) {
+      let t = list[j]
       if (nav.sameRow(t, cur) || (dy > 0 ? t.cy <= cur.cy : t.cy >= cur.cy)) continue
       if (!row || (dy > 0 ? t.y < row.y : t.y + t.h > row.y + row.h)) row = t
     }
     if (!row) return
     var column = nav.column >= 0 ? nav.column : cur.cx
     var best = row
-    for (var k = 0; k < list.length; k++) {
-      var u = list[k]
+    for (let k = 0; k < list.length; k++) {
+      let u = list[k]
       if (nav.sameRow(u, row) && Math.abs(u.cx - column) < Math.abs(best.cx - column)) best = u
     }
     nav.place(best.item, true)

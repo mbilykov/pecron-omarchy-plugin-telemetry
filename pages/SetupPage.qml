@@ -120,12 +120,12 @@ Column {
       return
     }
     if (sent === "login" || sent === "find") {
-      var list = result.devices || []
+      let list = result.devices || []
       // A key lookup that finds nothing is an error, so its list is never
       // empty; only sign-in falls through to the Device Key form.
       if (sent === "login") page.devices = list
       else if (list.length > 1) page.devices = list
-      var next = Model.stepForDevices(list)
+      let next = Model.stepForDevices(list)
       if (next === "ip") page.choose(list[0])
       else page.goTo(next)
     } else if (sent === "connect" || sent === "search") {

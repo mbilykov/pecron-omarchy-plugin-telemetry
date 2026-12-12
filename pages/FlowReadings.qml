@@ -419,7 +419,7 @@ Column {
     // The two cards match, whichever has the longer state line.
     readonly property real tallest: {
       var most = 0
-      for (var i = 0; i < children.length; i++) most = Math.max(most, children[i].implicitHeight || 0)
+      for (let i = 0; i < children.length; i++) most = Math.max(most, children[i].implicitHeight || 0)
       return most
     }
 

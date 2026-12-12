@@ -60,7 +60,8 @@ QtObject {
     var source = pluralFile.text()
     if (!source) return null
     try {
-      return new Function(source + "\nreturn { pick: pick };")()
+      // Plural.js is a plain script; running it is the point.
+      return new Function(source + "\nreturn { pick: pick };")() // qmllint disable literal-constructor
     } catch (e) {
       return null
     }
@@ -82,7 +83,7 @@ QtObject {
     var value = strings.entry(key)
     if (value && typeof value === "object") value = value.other
     if (typeof value !== "string" || value === "") value = key
-    for (var i = 1; i < arguments.length; i++) value = value.arg(arguments[i])
+    for (let i = 1; i < arguments.length; i++) value = value.arg(arguments[i])
     return value
   }
 
@@ -94,7 +95,7 @@ QtObject {
     var code = forms === own ? strings.language : "en"
     var value = strings.pick(forms, code, count)
     value = (typeof value === "string" ? value : key).arg(strings.num(count))
-    for (var i = 2; i < arguments.length; i++) value = value.arg(arguments[i])
+    for (let i = 2; i < arguments.length; i++) value = value.arg(arguments[i])
     return value
   }
 
@@ -115,7 +116,7 @@ QtObject {
 
   function parse(raw) {
     try {
-      var parsed = JSON.parse(raw || "{}")
+      let parsed = JSON.parse(raw || "{}")
       return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({})
     } catch (e) {
       return ({})
@@ -125,8 +126,8 @@ QtObject {
   // The catalogs in i18n/, as codes: English first, the rest by code.
   function scanCatalogs() {
     var codes = ["en"]
-    for (var i = 0; i < catalogFolder.count; i++) {
-      var code = String(catalogFolder.get(i, "fileBaseName"))
+    for (let i = 0; i < catalogFolder.count; i++) {
+      let code = String(catalogFolder.get(i, "fileBaseName"))
       if (code !== "en" && /^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(code)) codes.push(code)
     }
     strings.available = codes

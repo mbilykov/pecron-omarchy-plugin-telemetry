@@ -411,8 +411,8 @@ Item {
       return
     }
     var args = ["settings"]
-    for (var i = 0; i < codes.length; i++) {
-      var value = station.queuedSettings[codes[i]]
+    for (let i = 0; i < codes.length; i++) {
+      let value = station.queuedSettings[codes[i]]
       args.push(codes[i] + "=" + (typeof value === "boolean" ? (value ? "on" : "off") : String(value)))
     }
     station.sendingSettings = station.queuedSettings

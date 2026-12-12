@@ -3,7 +3,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../components"
-import "../Model.js" as Model
 
 // Asked before the computer shuts down or reboots from the Omarchy menu while
 // the station's outputs are on: turn them off first, go ahead anyway, or
@@ -47,8 +46,8 @@ Column {
   readonly property var buttons: [offFirstButton, goButton, cancelButton]
   function usable(index) { return buttons[index].visible && buttons[index].enabled }
   readonly property int cursorIndex: {
-    for (var step = 0; step < buttons.length; step++) {
-      var index = (cursor + step) % buttons.length
+    for (let step = 0; step < buttons.length; step++) {
+      let index = (cursor + step) % buttons.length
       if (usable(index)) return index
     }
     return -1
@@ -56,8 +55,8 @@ Column {
 
   function moveCursor(direction) {
     var from = page.cursorIndex < 0 ? 0 : page.cursorIndex
-    for (var step = 1; step <= page.buttons.length; step++) {
-      var index = (from + direction * step + page.buttons.length * step) % page.buttons.length
+    for (let step = 1; step <= page.buttons.length; step++) {
+      let index = (from + direction * step + page.buttons.length * step) % page.buttons.length
       if (page.usable(index)) {
         page.cursor = index
         return

@@ -40,8 +40,8 @@ QtObject {
   // layout entry to write to, the choice lasts for the session only.
   function save(values) {
     var entry = { id: host.moduleName }
-    for (var existing in host.settings) if (existing !== "id") entry[existing] = host.settings[existing]
-    for (var key in values) entry[key] = values[key]
+    for (let existing in host.settings) if (existing !== "id") entry[existing] = host.settings[existing]
+    for (let key in values) entry[key] = values[key]
 
     host.settings = entry
     if (host.bar && host.bar.shell && typeof host.bar.shell.updateEntryInline === "function")

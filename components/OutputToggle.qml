@@ -40,7 +40,7 @@ Rectangle {
     if (!station.isOn(output)) return S.t("output.off")
     if (bypass) return Model.bypassNotice(S, telemetry, grid)
     if (output === "ac") {
-      var load = Model.loadPercent(telemetry)
+      let load = Model.loadPercent(telemetry)
       return load === null ? S.t("output.on") : S.t("output.onLoad", load)
     }
     return S.t("output.onPower", Model.watts(S, telemetry.dc_out_w))
