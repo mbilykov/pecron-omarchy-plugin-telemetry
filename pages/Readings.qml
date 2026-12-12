@@ -359,6 +359,15 @@ Column {
     }
   }
 
+  ChargeChart {
+    id: chargeChart
+    visible: page.hiddenBlocks.indexOf("chart") < 0
+    width: parent.width
+    theme: page.theme
+    station: page.station
+    onExpandedChanged: if (expanded) page.revealRequested(chargeChart)
+  }
+
   StationStats {
     id: stationStats
     visible: page.hiddenBlocks.indexOf("stats") < 0

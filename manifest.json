@@ -230,6 +230,10 @@
         "defaultValue": [],
         "options": [
           {
+            "value": "chart",
+            "label": "Chart"
+          },
+          {
             "value": "stats",
             "label": "Stats"
           },

@@ -204,3 +204,71 @@ test("grid faults in bypass", () => {
   const limits = Model.gridLimits("230")
   assert.deepEqual([limits.low, limits.high], [207, 253])
 })
+
+test("the chart: last hour, gaps, spans on battery and the forecast", () => {
+  const now = 10_000_000 * 1000
+  const end = now / 1000
+  const points = [
+    [end - 4000, 99, 0], // before the hour: left out
+    [end - 3000, 90, 0],
+    [end - 2970, 89, 1],
+    [end - 2940, 88, 1],
+    // a gap
+    [end - 600, 80, 0],
+    [end - 570, 80, 0]
+  ]
+  const t = { soc: 80, state: "discharging", minutes: 60 }
+  const g = Model.chartGeometry(points, t, true, now, 900, 100)
+  assert.deepEqual(g.segments.map(s => s.length), [3, 2])
+  assert.equal(g.spans.length, 1)
+  assert.equal(Math.round(g.spans[0].width), 10) // 60 s of 5400 s over 900 px
+  // 30 min of a 60 min run from 80 % to empty: 40 %.
+  assert.equal(Model.chartForecast(t, true).soc, 40)
+  assert.equal(g.low, 35)
+  assert.equal(g.high, 95)
+  assert.equal(g.nowX, 600)
+  assert.equal(g.forecast.x2, 900)
+  assert.equal(Model.chartForecast(t, false), null)
+  assert.equal(Model.chartForecast({ soc: 80, state: "idle", minutes: null }, true), null)
+})
+
+test("the charge axis spans at least 10 points, within 0–100", () => {
+  const now = 10_000_000 * 1000
+  const flat = Model.chartGeometry([[now / 1000 - 60, 100, 0], [now / 1000, 100, 0]], {}, true, now, 900, 100)
+  assert.deepEqual([flat.low, flat.high], [90, 100])
+  const low = Model.chartGeometry([[now / 1000 - 60, 1, 0], [now / 1000, 1, 0]], {}, true, now, 900, 100)
+  assert.deepEqual([low.low, low.high], [0, 10])
+  const none = Model.chartGeometry([], {}, true, now, 900, 100)
+  assert.deepEqual([none.low, none.high, none.segments.length], [0, 100, 0])
+})
+
+test("stats periods from the record", () => {
+  const history = {
+    since: 1_000_000,
+    periods: {
+      today: { energy: { ac_in: 1500, pv_in: 0, ac_out: 400, dc_out: 0 }, battery_s: 7800, spells: 3 },
+      week: { energy: {}, battery_s: 0, spells: 0 }
+    }
+  }
+  const today = Model.statsPeriod(history, "today")
+  assert.equal(Model.energyNet(today.energy), 1100)
+  assert.equal(Model.energySigned(S, Model.energyNet(today.energy)), "+1.10 kWh")
+  assert.equal(Model.energySigned(S, -400), "−400 Wh")
+  assert.equal(Model.batteryTime(S, today), "2h10m, 3 times")
+  assert.equal(Model.batteryTime(S, { battery_s: 20, spells: 1 }), "< 1 min, 1 time")
+  assert.equal(Model.batteryTime(S, Model.statsPeriod(history, "week")), "not at all")
+  assert.equal(Model.batteryTime(S, null), "—")
+  assert.equal(Model.statsPeriod(history, "tracked"), null)
+  assert.equal(Model.statsSummary(S, null, history), "In 1.50 kWh · out 400 Wh, today")
+  assert.equal(Model.statsSummary(S, { total: { ac_in: 2000 } }, null), "In 2.00 kWh · out —, all time")
+})
+
+test("losses wait for enough charges", () => {
+  assert.equal(Model.lossesShare(S, { ac_in: 10000, ac_out: 8000 }, 3000), "—")
+  assert.equal(Model.lossesShare(S, { ac_in: 20000, ac_out: 17000 }, 3000), "≈ 15 %")
+  assert.equal(Model.lossesShare(S, { ac_in: 20000, ac_out: 17000 }, null), "—")
+})
+
+test("the chart block is one the settings can hide", () => {
+  assert.deepEqual(Model.hiddenBlocks(["chart", "nope"]), ["chart"])
+})

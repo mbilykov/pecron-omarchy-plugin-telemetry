@@ -2,18 +2,26 @@ import QtQuick
 import qs.Commons
 import "../Model.js" as Model
 
-// The station's own energy counters in a box like the others, folded to one
-// line of all-time totals by default: a click on that line opens two
-// columns, all time and the station's current session.
+// Energy in and out, and time on battery, for a period picked above them:
+// today, the last 7 days and all the widget has tracked, from its own
+// record (the bridge's history), or the station's own counters, all time
+// and this session side by side. Folded to one line of today's totals by
+// default: a click on that line opens it.
 Box {
   id: block
   required property var station
 
   readonly property var energy: station.telemetry.energy
+  readonly property var history: station.telemetry.history
+  readonly property var tr: block.theme.strings
+  // The period shown; see Model.STATS_PERIODS.
+  property string period: "today"
+  readonly property var record: Model.statsPeriod(block.history, block.period)
+  readonly property var counters: block.record ? block.record.energy : null
 
   foldable: true
-  summary: Model.statsSummary(block.theme.strings, block.energy)
-  title: block.theme.strings.t("stats.title")
+  summary: Model.statsSummary(block.tr, block.energy, block.history)
+  title: block.tr.t("stats.title")
 
   // Folded again whenever the panel closes, so it opens on the summary.
   Connections {
@@ -21,11 +29,69 @@ Box {
     function onOpenedChanged() { if (!block.station.opened) block.expanded = false }
   }
 
+  Row {
+    id: periodRow
+    visible: block.expanded
+    width: block.innerWidth
+    spacing: Style.space(6)
+
+    Repeater {
+      model: Model.statsPeriods(block.tr)
+
+      Choice {
+        required property var modelData
+        theme: block.theme
+        width: (periodRow.width - periodRow.spacing * (Model.STATS_PERIODS.length - 1)) / Model.STATS_PERIODS.length
+        name: modelData.label
+        centered: true
+        selected: block.period === modelData.id
+        onPicked: block.period = modelData.id
+      }
+    }
+  }
+
   Text {
-    visible: block.expanded && !block.energy
+    visible: block.expanded
+    width: block.innerWidth
+    bottomPadding: Style.space(4)
+    textFormat: Text.PlainText
+    text: Model.statsPeriodNote(block.tr, block.period, block.history ? block.history.since : null)
+    color: block.fg
+    opacity: 0.6
+    font.family: block.theme.fontFamily
+    font.pixelSize: Style.font.caption
+    wrapMode: Text.Wrap
+  }
+
+  // A period of the widget's record.
+  Column {
+    visible: block.expanded && block.period !== "station"
+    width: block.innerWidth
+    spacing: Style.space(6)
+    opacity: block.station.online ? 1 : 0.5
+
+    Repeater {
+      model: Model.energyFlows(block.tr)
+      InfoPair {
+        required property var modelData
+        theme: block.theme
+        label: modelData.label
+        value: Model.energyAmount(block.tr, block.counters ? block.counters[modelData.id] : null)
+      }
+    }
+
+    InfoPair { theme: block.theme; label: block.tr.t("stats.totalIn"); value: Model.energyAmount(block.tr, Model.energyIn(block.counters)) }
+    InfoPair { theme: block.theme; label: block.tr.t("stats.totalOut"); value: Model.energyAmount(block.tr, Model.energyOut(block.counters)) }
+    InfoPair { theme: block.theme; label: block.tr.t("stats.net"); value: Model.energySigned(block.tr, Model.energyNet(block.counters)) }
+    InfoPair { theme: block.theme; label: block.tr.t("stats.onBattery"); value: Model.batteryTime(block.tr, block.record) }
+    InfoPair { theme: block.theme; label: block.tr.t("stats.fullCharges"); value: Model.chargeCycles(block.tr, block.counters, block.station.telemetry.capacity_wh) }
+  }
+
+  Text {
+    visible: block.expanded && block.period === "station" && !block.energy
     width: block.innerWidth
     textFormat: Text.PlainText
-    text: block.theme.strings.t("common.notReadYetLine")
+    text: block.tr.t("common.notReadYetLine")
     color: block.fg
     opacity: 0.6
     font.family: block.theme.fontFamily
@@ -34,7 +100,7 @@ Box {
 
   // All time on the left, the session on the right, as in BATTERY.
   Row {
-    visible: block.expanded && !!block.energy
+    visible: block.expanded && block.period === "station" && !!block.energy
     width: block.innerWidth
     opacity: block.station.online ? 1 : 0.5
 
@@ -62,6 +128,7 @@ Box {
       InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.totalIn"); value: Model.energyAmount(block.theme.strings, Model.energyIn(totalColumn.counters)) }
       InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.totalOut"); value: Model.energyAmount(block.theme.strings, Model.energyOut(totalColumn.counters)) }
       InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.fullCharges"); value: Model.chargeCycles(block.theme.strings, totalColumn.counters, block.station.telemetry.capacity_wh) }
+      InfoPair { theme: block.theme; width: totalColumn.innerWidth; label: block.theme.strings.t("stats.losses"); value: Model.lossesShare(block.theme.strings, totalColumn.counters, block.station.telemetry.capacity_wh) }
     }
 
     Rectangle {

@@ -200,11 +200,20 @@ Settings, in the widget's entry in `~/.config/omarchy/shell.json`. All but
 | `criticalChargeColor` | `true` | The bar's icons and values turn the bar's urgent red at `criticalCharge` and below, over the yellow, unless the station is charging. |
 | `criticalCharge` | `10` | Charge in percent where the red starts, 5 to 95 in steps of 5. |
 | `powerGuard` | `false` | Shutdown and Reboot in the Omarchy menu ask first while AC or DC is on. Under COMPUTER in settings; see below. |
-| `hiddenBlocks` | `[]` | Panel blocks left out, from `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
+| `hiddenBlocks` | `[]` | Panel blocks left out, from `chart`, `stats` and `station_settings`. Unticked under PANEL BLOCKS in settings. A block not listed shows. |
 
-STATS and STATION SETTINGS, under the outputs, open and close on a click on
-their title, or on the summary line they show while closed. STATS has the
-station's energy counters. STATION SETTINGS has the station's own settings,
+CHARGE, STATS and STATION SETTINGS, under the outputs, open and close on a
+click on their title, or on the summary line they show while closed. CHARGE
+charts the charge over the last hour, shades the time on battery, and draws
+a dashed forecast for the next half hour at the present rate. STATS shows
+energy in and out, net, time on battery and full charges for today, the
+last 7 days or all the widget has tracked, and the station's own counters
+(all time and this session, with rough lifetime losses). The station keeps
+no history, so the bridge keeps its own on every reading, in
+`~/.local/state/pecron/history.json`: the last hour's charge, and energy and
+time on battery for the last 7 days and in all. Energy comes from the
+station's all-time counters; time on battery counts while the pack gives
+power, not its own slow drain. STATION SETTINGS has the station's own settings,
 such as ECO, buzzer, screen and key brightness, AC charging speed and when it
 turns itself off: those of a fixed list its model has, with the options its
 TSL gives (see [Station settings](docs/telemetry-fields.md#station-settings)).
@@ -373,7 +382,7 @@ any `.qml` or `.js` file. The bridge is picked up on its next run.
 | `components/` | Building blocks shared by the pages, `Theme.qml` with their colors and sizes, and `Strings.qml`, which reads the translations |
 | `i18n/` | The widget's text: `en.json`, and a file per other language, such as `uk.json` |
 | `pecron-bridge` | The Python bridge the widget runs: setup, polls, switches and settings over Wi-Fi, Bluetooth or the cloud, one JSON object per run. Its commands are listed at the top; the code is in `pecron_bridge/` |
-| `pecron_bridge/` | The bridge's modules: `cli` (commands and the JSON out), `station` (one station and its transports), `wifi`, `bluetooth` and `cloud` (the transports), `readings` (a raw reading made into the panel's), `tsl` (settings and fault names from the product's data model), `setup` (connecting a station), `discovery` (finding it when its IP changes), `config` and `store` (the config file and the secret store), `capacity`, `power_guard`, `errors` and `common` |
+| `pecron_bridge/` | The bridge's modules: `cli` (commands and the JSON out), `station` (one station and its transports), `wifi`, `bluetooth` and `cloud` (the transports), `readings` (a raw reading made into the panel's), `tsl` (settings and fault names from the product's data model), `setup` (connecting a station), `discovery` (finding it when its IP changes), `config` and `store` (the config file and the secret store), `capacity`, `history` (the widget's own record for the chart and STATS), `power_guard`, `errors` and `common` |
 | `tests/` | Tests for the bridge and `Model.js`, with every Pecron product's TSL in `tests/fixtures/`; the shell never loads them |
 | `docs/` | How each part works and what was measured on the station: [secrets](docs/01-secrets.md), [onboarding](docs/02-onboarding.md), [discovery](docs/03-discovery.md), [transports](docs/04-transports.md), and the station's fields in [telemetry-fields.md](docs/telemetry-fields.md) |
 

@@ -685,6 +685,7 @@ function knownIds(value, items, fallback) {
 // Blocks of the readings page that the settings can hide. The rest always
 // show. Saved as the hidden ones, so a block added later starts shown.
 var PANEL_BLOCKS = [
+  { id: "chart" },
   { id: "stats" },
   { id: "station_settings" }
 ]
@@ -751,11 +752,158 @@ function chargeCycles(S, counters, capacityWh) {
   return "≈ " + S.num(charged / capacityWh, 1)
 }
 
-// The folded stats line: all-time totals.
-function statsSummary(S, energy) {
+// Charged minus delivered, Wh, or null.
+function energyNet(counters) {
+  var charged = energyIn(counters), delivered = energyOut(counters)
+  if (charged === null || delivered === null) return null
+  return charged - delivered
+}
+
+function energySigned(S, wh) {
+  if (!isNumber(wh)) return "—"
+  return (wh < 0 ? "−" : wh > 0 ? "+" : "") + energyAmount(S, Math.abs(wh))
+}
+
+// What the pack and inverter lost over the station's life, as a share of
+// what came in. Rough: the charge stored now counts as lost, which matters
+// only while the totals are small, so it waits for this many full charges.
+var LOSSES_AFTER_CHARGES = 5
+
+function lossesShare(S, counters, capacityWh) {
+  var charged = energyIn(counters), delivered = energyOut(counters)
+  if (charged === null || delivered === null || !isNumber(capacityWh) || capacityWh <= 0) return "—"
+  if (charged < LOSSES_AFTER_CHARGES * capacityWh) return "—"
+  return "≈ " + S.num(Math.round(Math.max(0, charged - delivered) / charged * 100)) + " %"
+}
+
+// The stats block's periods: three from the widget's own record, from the
+// bridge's history, and the station's own counters.
+var STATS_PERIODS = [
+  { id: "today" },
+  { id: "week" },
+  { id: "tracked" },
+  { id: "station" }
+]
+
+function statsPeriods(S) {
+  return translated(S, STATS_PERIODS, "stats.period", ["label"])
+}
+
+// The line under the periods, saying what the chosen one covers.
+function statsPeriodNote(S, id, since) {
+  if (id === "tracked") return S.t("stats.note.tracked", isNumber(since) ? dateTime(S, since * 1000) : "—")
+  return S.t("stats.note." + id)
+}
+
+// The widget's record for a period, { energy, battery_s, spells }, or null
+// from a bridge that keeps none.
+function statsPeriod(history, id) {
+  var periods = history && history.periods
+  return periods && periods[id] ? periods[id] : null
+}
+
+// Time on battery and how many spells: "2h10m, 3 times".
+function batteryTime(S, period) {
+  if (!period || !isNumber(period.battery_s)) return "—"
+  if (!period.spells) return S.t("stats.never")
+  var minutes = Math.round(period.battery_s / 60)
+  var spent = minutes > 0 ? shortDuration(S, minutes) : S.t("stats.underMinute")
+  return S.t("stats.batteryTime", spent, S.tn("stats.spells", period.spells))
+}
+
+// The folded stats line: today's in and out from the widget's record, or
+// the station's all-time totals from a bridge that keeps none.
+function statsSummary(S, energy, history) {
+  var today = statsPeriod(history, "today")
+  if (today && (energyIn(today.energy) !== null || energyOut(today.energy) !== null))
+    return S.t("stats.summaryToday", energyAmount(S, energyIn(today.energy)), energyAmount(S, energyOut(today.energy)))
   var total = energy ? energy.total : null
   if (energyIn(total) === null && energyOut(total) === null) return S.t("common.notReadYet")
   return S.t("stats.summary", energyAmount(S, energyIn(total)), energyAmount(S, energyOut(total)))
+}
+
+// "12 Dec 14:02": a moment within the week or so the record keeps.
+function dateTime(S, ms) {
+  var at = new Date(ms)
+  return Qt.locale(S.locale).toString(at, "d MMM") + " " + clockAt(ms)
+}
+
+function clockAt(ms) {
+  var at = new Date(ms)
+  var pad = function(n) { return (n < 10 ? "0" : "") + n }
+  return pad(at.getHours()) + ":" + pad(at.getMinutes())
+}
+
+// The charge chart: the last CHART_PAST seconds of the widget's record,
+// then CHART_FUTURE of forecast at the present rate, dashed.
+var CHART_PAST = 3600
+var CHART_FUTURE = 1800
+// Points further apart than this are not joined, as the bridge counts them.
+var CHART_GAP = 330
+// The charge axis spans at least this many points, in steps of CHART_STEP.
+var CHART_MIN_SPAN = 10
+var CHART_STEP = 5
+
+// Where the charge goes from now at the present rate, within the chart's
+// future: { minutes, soc }, or null when it holds steady or is unknown.
+function chartForecast(t, online) {
+  if (!online || !isNumber(t.soc) || !isNumber(t.minutes) || t.minutes <= 0) return null
+  if (t.state !== "charging" && t.state !== "discharging") return null
+  var target = t.state === "charging" ? 100 : 0
+  var minutes = Math.min(t.minutes, CHART_FUTURE / 60)
+  return { minutes: minutes, soc: t.soc + (target - t.soc) * minutes / t.minutes }
+}
+
+// The chart drawn in a width × height box, now in ms:
+// { segments: [[{x, y}]], spans: [{x, width}], forecast: {x1, y1, x2, y2},
+//   low, high, nowX }. A segment breaks where the record has a gap; spans
+// shade the time on battery.
+function chartGeometry(points, t, online, now, width, height) {
+  var end = now / 1000
+  var start = end - CHART_PAST
+  var shown = (points || []).filter(function(p) { return p[0] >= start && p[0] <= end && isNumber(p[1]) })
+  var forecast = chartForecast(t, online)
+  var values = shown.map(function(p) { return p[1] })
+  if (forecast) values.push(t.soc, forecast.soc)
+  var low = 0, high = 100
+  if (values.length) {
+    low = Math.max(0, Math.floor((Math.min.apply(null, values) - 2) / CHART_STEP) * CHART_STEP)
+    high = Math.min(100, Math.ceil((Math.max.apply(null, values) + 2) / CHART_STEP) * CHART_STEP)
+    if (high - low < CHART_MIN_SPAN) {
+      if (high + CHART_MIN_SPAN - (high - low) <= 100) high = low + CHART_MIN_SPAN
+      else low = high - CHART_MIN_SPAN
+    }
+  }
+  var span = CHART_PAST + CHART_FUTURE
+  var x = function(at) { return (at - start) / span * width }
+  var y = function(soc) { return height - (soc - low) / (high - low) * height }
+  var segments = [], spans = []
+  for (var i = 0; i < shown.length; i++) {
+    var p = shown[i], before = shown[i - 1], after = shown[i + 1]
+    if (!before || p[0] - before[0] > CHART_GAP) segments.push([])
+    segments[segments.length - 1].push({ x: x(p[0]), y: y(p[1]) })
+    if (p[2]) {
+      var until = after && after[0] - p[0] <= CHART_GAP ? after[0] : Math.min(end, p[0] + 30)
+      var last = spans[spans.length - 1]
+      if (last && Math.abs(last.x + last.width - x(p[0])) < 0.5) last.width = x(until) - last.x
+      else spans.push({ x: x(p[0]), width: x(until) - x(p[0]) })
+    }
+  }
+  return {
+    segments: segments,
+    spans: spans,
+    forecast: forecast ? { x1: x(end), y1: y(t.soc), x2: x(end + forecast.minutes * 60), y2: y(forecast.soc) } : null,
+    low: low,
+    high: high,
+    nowX: x(end)
+  }
+}
+
+// The folded chart line: "88% · empty ≈ 14:36".
+function chartSummary(S, t, online, now) {
+  if (!isNumber(t.soc)) return S.t("common.notReadYet")
+  var soc = unit(S, t.soc, "%")
+  return online ? soc + " · " + etaLabel(S, t, now) : soc
 }
 
 // Minutes the stored energy lasts at the present output, ignoring any input.
