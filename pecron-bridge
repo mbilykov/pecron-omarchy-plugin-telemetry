@@ -323,7 +323,8 @@ class StoreError(BridgeError):
 def helper(argv, value=None, timeout=STORE_TIMEOUT):
     """Run a store helper, passing any secret on stdin. Returns (code, stdout)."""
     try:
-        done = subprocess.run(
+        # No check: the caller reads the exit code, which differs by helper.
+        done = subprocess.run(  # noqa: PLW1510
             argv,
             input=value,
             capture_output=True,
@@ -531,7 +532,7 @@ def rounded(value, digits=0):
     parsed = number(value)
     if parsed is None:
         return None
-    return int(round(parsed)) if digits == 0 else round(parsed, digits)
+    return round(parsed) if digits == 0 else round(parsed, digits)
 
 
 def nested(kv, group, key):
@@ -632,7 +633,7 @@ def drain_runtime(capacity_wh, soc, voltage, current):
     drain_w = -voltage * current
     if drain_w < MIN_ESTIMATE_DRAIN_W:
         return None
-    return int(round(capacity_wh * soc / 100 / drain_w * 60))
+    return round(capacity_wh * soc / 100 / drain_w * 60)
 
 
 def model_key(name):
@@ -962,7 +963,7 @@ def local_transport_class():
                     return self._await_result()
                 except WriteRefused:
                     raise
-                except Exception:
+                except Exception:  # noqa: BLE001 - any failure means the write was not sent
                     self._connected = False
                     return False
 
@@ -980,7 +981,7 @@ def local_transport_class():
                     self._sock.settimeout(remaining)
                     try:
                         packet = protocol._ttlv_parse_packet(self._recv_packet())
-                    except socket.timeout:
+                    except TimeoutError:
                         break
                     answered = True
                     if packet.get("cmd") == 0x7036:
@@ -1198,7 +1199,7 @@ def drop_link(address):
     try:
         import gi
         gi.require_version("Gio", "2.0")
-        from gi.repository import Gio, GLib
+        from gi.repository import Gio
         bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
 
         def device():
@@ -1581,9 +1582,7 @@ class Station:
         """modes limits the transports, such as ("wifi",) for a network search.
         The cloud needs config_path, for the account in the secret store. grid
         is the panel's Grid voltage setting, "110" or "230", for the specs."""
-        local_transport, constants, monitor_data = vendored(
-            "local_transport", "constants", "monitor_data"
-        )
+        constants, monitor_data = vendored("constants", "monitor_data")
         LocalTransport = local_transport_class()
         BATTERY_CAPACITY_WH = constants.BATTERY_CAPACITY_WH
         extract_soc = monitor_data.extract_soc
@@ -2165,7 +2164,7 @@ def menu_extension_path():
 def strip_jsonc(text):
     """JSONC as the menu reads it: whole-line comments and trailing commas
     out."""
-    text = re.sub(r"^\s*//[^\n]*(\n|$)", "", text, flags=re.M)
+    text = re.sub(r"^\s*//[^\n]*(\n|$)", "", text, flags=re.MULTILINE)
     return re.sub(r",(\s*[}\]])", r"\1", text)
 
 
@@ -2413,11 +2412,11 @@ class Setup:
             try:
                 with session_lock():
                     device["lan_ip"], reading = find_station(device, auth_key)
-            except SetupError as missed:
+            except SetupError:
                 # Not on this network: Bluetooth may still reach it.
                 reading = self.over_bluetooth(device, auth_key)
                 if reading is None:
-                    raise missed
+                    raise
         elif not request.get("force"):
             progress(f"Checking {lan_ip}")
             station = Station(device, auth_key)
@@ -2518,7 +2517,6 @@ def cloud_enable(config_path, request):
     except RuntimeError as error:
         raise SetupError("login", str(error)) from error
     store = saved_store(config_path, config)
-    owner = device_id(config)
     session = {"token": token["token"], "expires_at": token.get("expires_at", 0)}
     save_secrets(store, config, {"cloud_email": email, "cloud_password": password,
                                  "cloud_token": json.dumps(session)})
@@ -2607,7 +2605,8 @@ def unlock(config_path):
 def session_lock():
     """Serialize bridge runs: a click can land while a poll holds the session."""
     runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    handle = open(os.path.join(runtime, f"pecron-bridge-{os.getuid()}.lock"), "w")
+    # Held open, and so locked, until the caller closes it.
+    handle = open(os.path.join(runtime, f"pecron-bridge-{os.getuid()}.lock"), "w")  # noqa: SIM115
     fcntl.flock(handle, fcntl.LOCK_EX)
     return handle
 
@@ -2843,7 +2842,7 @@ def main():
         result = {"ok": False, "error": str(error), "store": error.kind}
     except BridgeError as error:
         result = {"ok": False, "error": str(error)}
-    except Exception as error:  # The widget has only this one channel for errors.
+    except Exception as error:  # noqa: BLE001 - the widget has only this one channel for errors
         result = {"ok": False, "error": f"{type(error).__name__}: {error}"}
     print(json.dumps(result), flush=True)
     return 0 if result.get("ok") else 1
