@@ -82,11 +82,14 @@ Box {
       text: Model.unit(block.theme.strings, 100, "%")
     }
 
+    // As wide as a peak of four figures, not the peak itself: the plot's
+    // width, which the geometry takes, would then hang on the geometry, and
+    // the plot would jump as the peak changes.
     TextMetrics {
       id: powerMetrics
       font.family: block.theme.fontFamily
       font.pixelSize: Style.font.caption
-      text: Model.watts(block.theme.strings, block.geometry.power.peak)
+      text: Model.watts(block.theme.strings, 8888)
     }
 
     readonly property real gutter: Math.max(gutterMetrics.advanceWidth, powerMetrics.advanceWidth)
