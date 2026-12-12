@@ -26,6 +26,7 @@ settings. See [Translations](#translations) to add another.
 
 ## Contents
 
+- [Requirements](#requirements)
 - [Connect a station](#connect-a-station)
   - [From pecron-monitor](#from-pecron-monitor)
   - [What is stored](#what-is-stored)
@@ -48,6 +49,33 @@ How it works inside, part by part, is in `docs/`:
 [discovery](docs/03-discovery.md), [transports](docs/04-transports.md),
 the station's [fields](docs/telemetry-fields.md) and each model's
 [specs](docs/station-specs.md).
+
+## Requirements
+
+The widget runs in the Omarchy shell; everything that talks to the station is
+`pecron-bridge`, a Python script, so the computer needs:
+
+| Package (Arch) | What it is for |
+|----------------|----------------|
+| `python` 3.14 or newer | Runs `pecron-bridge`. Older Python works over Wi-Fi and the cloud, but has no Bluetooth LE sockets. |
+| `python-pycryptodome` | AES, which encrypts every packet to and from the station and the Pecron cloud sign-in. |
+| `python-yaml` | Reads and writes `~/.config/pecron/config.yaml`. |
+| `python-gobject` | Talks to BlueZ over D-Bus to find the station's Bluetooth address. Bluetooth only. |
+| `bluez` | The Bluetooth service, with an adapter that is switched on. Bluetooth only. |
+| `libsecret` and a Secret Service keyring, such as `gnome-keyring` | `secret-tool`, to keep the station's key encrypted. Without one, `systemd-creds` is used. |
+| `systemd` | `systemd-creds` for the key when no keyring encrypts it, and `busctl` to check the keyring. |
+| `iproute2` | `ip`, to find the home network when the plugin searches it for the station. |
+
+The first three are needed by everyone; install them with
+
+```bash
+sudo pacman -S --needed python python-pycryptodome python-yaml
+```
+
+Omarchy installs `python-gobject`, `bluez`, `gnome-keyring` and `libsecret`
+itself, and `systemd` and `iproute2` are part of Arch's base system.
+Bluetooth is optional: without it the station is reached over Wi-Fi or the
+cloud.
 
 ## Connect a station
 
