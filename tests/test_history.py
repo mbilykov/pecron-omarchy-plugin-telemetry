@@ -20,9 +20,12 @@ def local(*parts):
 NOON = local(2026, 12, 10, 12, 0)
 
 
-def reading(soc=80, current=-2.0, ac_in=1000, ac_out=500, input_w=0, output_w=40, **extra):
+def reading(soc=80, current=-2.0, ac_in=1000, ac_out=500, input_w=0, output_w=40, ac_in_w=0, **extra):
     return {
         "soc": soc,
+        # A 52 V pack, positive into it.
+        "battery_w": None if current is None else round(current * 52),
+        "ac_in_w": ac_in_w,
         "current": current,
         "input_w": input_w,
         "output_w": output_w,
@@ -232,3 +235,108 @@ def test_minutes_begun_late_get_the_hour_before(record):
     }))
     result = history.read_history("6h", path=str(record.path))
     assert [p[0] for p in result["history"]["chart"]] == [NOON, NOON + 60, NOON + 600]
+
+
+def test_ac_input_lost_and_back(record):
+    record(NOON, ac_in_w=300)
+    record(NOON + 30, ac_in_w=300)
+    result = record(NOON + 60, ac_in_w=0)
+    # One reading of 0 W is not enough.
+    assert (result["ac_events"], result["ac_in"]) == ([], True)
+    # Two readings, but only 30 s: not yet.
+    assert record(NOON + 90, ac_in_w=0)["ac_events"] == []
+    result = record(NOON + 120, ac_in_w=0)
+    # Lost from the first reading that showed it.
+    assert result["ac_events"] == [[round(NOON + 60), 0]]
+    assert result["ac_in"] is False
+    result = record(NOON + 150, ac_in_w=250)
+    assert result["ac_events"] == [[round(NOON + 60), 0], [round(NOON + 150), 1]]
+    assert result["ac_last"] == [round(NOON + 150), 1]
+    assert result["ac_in"] is True
+
+
+def test_the_bypass_counts_as_ac_input(record):
+    record(NOON, ac_in_w=0)
+    result = record(NOON + 30, ac_in_w=0, ups_on=True)
+    assert result["ac_events"] == [[round(NOON + 30), 1]]
+
+
+def test_the_first_reading_is_no_event(record):
+    result = record(NOON, ac_in_w=0)
+    assert (result["ac_events"], result["ac_last"], result["ac_in"]) == ([], None, False)
+
+
+def test_a_station_without_ac_input_has_no_events(tmp_path):
+    path = str(tmp_path / "h.json")
+    history.record_history(DEVICE, {"soc": 50, "current": -1.0}, NOON, path=path)
+    result = history.record_history(DEVICE, {"soc": 50, "current": -1.0}, NOON + 30, path=path)
+    assert (result["ac_events"], result["ac_in"]) == ([], None)
+
+
+def test_ac_events_past_the_span_stay_the_latest(record):
+    record(NOON, ac_in_w=300)
+    record(NOON + 30, ac_in_w=0)
+    record(NOON + 60, ac_in_w=0)
+    result = record(NOON + 2 * 3600, ac_in_w=0)
+    assert result["ac_events"] == []
+    assert result["ac_last"] == [round(NOON + 30), 0]
+    assert record(NOON + 2 * 3600 + 30, span="6h", ac_in_w=0)["ac_events"] == [[round(NOON + 30), 0]]
+
+
+def test_a_full_pack_giving_a_little_beside_the_grid_is_not_on_battery(record):
+    # An F3000LFP at 100 % with AC in: 50 W from the grid, 15 W from the pack.
+    record(NOON, soc=100, current=-0.3, ac_in_w=50, ups_on=True)
+    result = record(NOON + 30, soc=100, current=-0.3, ac_in_w=50, ups_on=True)
+    assert [p[2] for p in result["chart"]] == [0, 0]
+    assert result["periods"]["today"]["battery_s"] == 0
+    assert result["periods"]["today"]["spells"] == 0
+
+
+def test_a_single_zero_beside_the_grid_is_no_outage(record):
+    # A plugged-in F3000LFP at 100 % with its AC output off: about 50 W from
+    # the grid, 0 W now and then, no bypass flag.
+    for k, watts in enumerate((46, 0, 50, 48, 0, 47, 49)):
+        result = record(NOON + k * 30, current=-0.12, ac_in_w=watts)
+    assert (result["ac_events"], result["ac_in"]) == ([], True)
+
+
+def test_zeros_too_close_together_wait_for_the_time(record):
+    record(NOON, ac_in_w=300)
+    record(NOON + 10, ac_in_w=0)
+    result = record(NOON + 20, ac_in_w=0)
+    assert result["ac_events"] == []
+    result = record(NOON + 60, ac_in_w=0)
+    assert result["ac_events"] == [[round(NOON + 10), 0]]
+
+
+def test_a_single_zero_beside_the_grid_is_not_on_battery(record):
+    record(NOON, current=-0.3, ac_in_w=50)
+    record(NOON + 30, current=-0.3, ac_in_w=0)
+    result = record(NOON + 60, current=-0.3, ac_in_w=50)
+    assert [p[2] for p in result["chart"]] == [0, 0, 0]
+    assert result["periods"]["today"]["spells"] == 0
+
+
+def test_the_reading_says_whether_ac_is_connected(record):
+    record(NOON, ac_in_w=0, ac_in_connected=True)
+    record(NOON + 30, ac_in_w=0, ac_in_connected=True)
+    result = record(NOON + 60, ac_in_w=0, ac_in_connected=True)
+    assert (result["ac_events"], result["ac_in"]) == ([], True)
+
+
+def test_solar_is_not_on_battery_nor_ac_input(record):
+    # A full pack giving 16 W beside 300 W from the sun.
+    record(NOON, current=-0.3, ac_in_w=0, dc_in_w=300, ac_in_connected=False)
+    result = record(NOON + 30, current=-0.3, ac_in_w=0, dc_in_w=300, ac_in_connected=False)
+    assert [p[2] for p in result["chart"]] == [0, 0]
+    assert result["periods"]["today"]["battery_s"] == 0
+    assert (result["ac_events"], result["ac_in"]) == ([], False)
+
+
+def test_a_load_past_the_sun_or_the_grid_is_on_battery(record):
+    # 1 kW from the pack beside 300 W of sun, then beside 500 W of grid.
+    record(NOON, current=-20.0, dc_in_w=300)
+    record(NOON + 30, current=-20.0, dc_in_w=300)
+    result = record(NOON + 60, current=-20.0, ac_in_w=500, ac_in_connected=True)
+    assert [p[2] for p in result["chart"]] == [1, 1, 1]
+    assert result["periods"]["today"]["battery_s"] == 60

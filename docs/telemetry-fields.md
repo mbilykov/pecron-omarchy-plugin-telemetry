@@ -31,10 +31,10 @@ The bridge's `status` command currently passes on only part of this. See
 | Pack voltage | `host_packet_data_jdb.host_packet_voltage` | 53.08 | V. |
 | Pack current | `host_packet_data_jdb.host_packet_current` | −0.74 | A. Negative means discharging. |
 | Pack temperature | `host_packet_data_jdb.host_packet_temp` | 26 | °C; the panel shows °F when its Temperature setting says so. |
-| Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). |
+| Pack status | `host_packet_data_jdb.host_packet_status` | 0 | Status code. Labels exist only for other models (0 = "No Charge"). On an F3000LFP it went from 1 to 0 with `device_status_hm` when the mains cable was pulled. |
 | Extra packs | `charging_pack_data_jdb[0..5]` | 6 empty slots | Per slot: number, status (4 = not connected), V, A, °C, %. |
 | Extra pack connected | `add_bat_status_hm` | false | Flag. |
-| Device status | `device_status_hm` | 0 | Status code. The F3000's own TSL names 0 Shutdown, 1 Charging, 2 DC discharge, 3 AC discharge, 4 Standby, 5 Protection, yet it reads 0 while AC is on, so the names are doubtful. The panel uses only 5, as protection mode, and that is not yet seen on a real station. |
+| Device status | `device_status_hm` | 0 | Status code. The F3000's own TSL names 0 Shutdown, 1 Charging, 2 DC discharge, 3 AC discharge, 4 Standby, 5 Protection, yet it reads 0 while AC is on. Plugged in at 100 % with its pack giving 0.13 A, it read 1, and 0 a moment after the cable was pulled: 1 means a charger is plugged in, charging or not. The bridge takes 1 as mains on the AC input (`ac_in_connected`) unless only PV brings power, and 5 as protection mode, not yet seen on a real station. |
 | Fault alarm | `FAULT_ALARM_ENUM` (67) | absent | Sent only while a fault is on, never in a normal reading. 72 codes in the TSL, such as 1 Battery Pack Overtemperature, 21 Inverter Output Overload, 24 Fan Failure; setup saves their names as `fault_labels`. The panel shows a banner for it. Not yet seen on a real station, so whether it comes as one code or a list is a guess; both are read. |
 | UPS | `ups_status_hm` | false | Whether UPS mode is active. |
 | AC on | `ac_switch_hm` | true | AC output state. Writable. |
@@ -207,7 +207,7 @@ Pecron app and read the value back.
 | Real capacity | amp-hours counted / change in charge | In BATTERY, as ≈ 2917 Wh · 95 %, or how far the current run has got. See [Notes](#notes). |
 | Full charges | all-time energy in / capacity | In the STATS block, as ≈ 3.1. Rough: charging losses count as charged. |
 | Lifetime losses | (lifetime charged − lifetime delivered) / lifetime charged | In the STATS block's station counters, as ≈ 12 %, once 5 full charges have come in: the charge stored now counts as lost. |
-| History and forecast | samples saved on every reading | The CHARGE chart: charge and power in and out over 1 h, 6 h or 24 h from `history.chart` (every reading, or a point a minute or five), time on battery shaded, a dashed forecast at the present rate. Today, 7 days and tracked periods in STATS from `history.periods`. See `pecron_bridge/history.py`. |
+| History and forecast | samples saved on every reading | The CHARGE chart: charge and power in and out over 1 h, 6 h or 24 h from `history.chart` (every reading, or a point a minute or five), time on battery shaded, AC input lost or back marked from `history.ac_events` (`ac_in_connected`: `device_status_hm` 1, input above 0 W, or `ups_status_hm`; lost only after two readings 45 s apart show none), a dashed forecast at the present rate. Today, 7 days and tracked periods in STATS from `history.periods`. See `pecron_bridge/history.py`. |
 | Data age, offline | time of the last good poll | Already in the widget. |
 
 ### Grid
@@ -244,6 +244,19 @@ the pack drains inside the dead band, or `remain_time` is at 6000, the bridge
 reports `discharging` with stored energy / pack drain as `minutes` and sets
 `minutes_estimated`. The panel rounds that to its leading unit, such as ~46d, and
 says it is an estimate. Drains under 0.5 W stay idle as noise.
+
+**A small drain beside the grid holds steady.** Plugged in at 100 % with no
+load, an F3000LFP took about 50 W from the grid and still gave 14–17 W from
+the pack (−0.3 A), with `ups_status_hm` set, until it would top the pack up.
+With its AC output off the flag went, and the input read 0 W now and then
+between readings of about 50 W; `device_status_hm` stayed 1 throughout.
+With outside power coming in, AC input (`ac_in_connected`; see Device
+status above) or PV, a drain under 50 W (`GRID_HOLD_W`) is reported as
+`idle` with no runtime and no estimate, and the history does not count it
+as time on battery. A bigger drain beside them, a load past what they give,
+stays `discharging` and on battery. PV counts as outside power here but not
+as AC input: the chart's AC marks are for the grid alone. The 50 W is a guess from that one
+station, above the inverter's own 29–40 W.
 
 **Real capacity is counted, not reported.** The station sends no state of
 health, cycle count or full-charge capacity. The bridge (`track_capacity`)

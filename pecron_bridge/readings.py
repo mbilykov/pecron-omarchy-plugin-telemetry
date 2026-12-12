@@ -38,6 +38,13 @@ POWER_FIELDS = {
 # so vendored FAULT_ALARM_LABELS, for a WB12200, does not fit an F3000.
 FAULT_CODE = "FAULT_ALARM_ENUM"
 PROTECTION_STATUS = 5
+# device_status_hm while a charger is plugged in: "Charging Status" in the
+# TSL. An F3000LFP at 100 %, its pack giving 0.13 A, read 1 with the mains
+# cable in and 0 a moment after it was pulled, as host_packet_status did,
+# while its AC input read 48 W or now and then 0 W. Its TSL names it
+# "Charging Status", so solar may set it too, untried as no panel was at
+# hand: 1 with power from PV and none from AC is not taken for the grid.
+CHARGER_STATUS = 1
 # Spec-sheet ratings per model, for the 120 V and 230 V versions of each. The
 # station reports none of them. See station-specs.json for the fields.
 SPECS_FILE = os.path.join(PLUGIN_DIR, "station-specs.json")
@@ -54,6 +61,12 @@ IDLE_CURRENT_A = 0.2
 REMAIN_TIME_CEILING = 6000
 # Below this drain an estimate is mostly sensor noise.
 MIN_ESTIMATE_DRAIN_W = 0.5
+# With AC input there, a full F3000LFP gives 15-17 W from the pack beside
+# about 50 W from the grid until it tops the pack up: holding steady, not
+# discharging. A drain below this many watts with AC or PV coming in counts
+# so; a bigger one is a load past what they give, and does run the pack
+# down. Set from that one station, a guess above the inverter's own 29-40 W.
+GRID_HOLD_W = 50
 
 
 def station_switches(controls):
@@ -152,6 +165,29 @@ def drain_runtime(capacity_wh, soc, voltage, current):
     return round(capacity_wh * soc / 100 / drain_w * 60)
 
 
+def grid_connected(kv, ac_in_w, dc_in_w):
+    """Whether mains reaches the AC input: the station's charger status (see
+    CHARGER_STATUS), else power coming in, or the outlets in bypass, as UPS
+    mode runs them from the grid. None when the station tells none of these."""
+    if kv.get("ups_status_hm") is True or (ac_in_w or 0) > 0:
+        return True
+    status = number(kv.get("device_status_hm"))
+    if status is not None:
+        return status == CHARGER_STATUS and not (dc_in_w or 0) > 0
+    return None if ac_in_w is None else False
+
+
+def held_beside_grid(reading):
+    """The changes that make a reading hold steady when AC input is known to
+    be there although this reading shows none, as when a plugged-in station
+    reads 0 W from the grid for one reading: a drain under GRID_HOLD_W is not
+    a discharge. Empty when nothing changes."""
+    drain = -(reading.get("battery_w") or 0)
+    if reading.get("state") != "discharging" or drain >= GRID_HOLD_W:
+        return {}
+    return {"state": "idle", "minutes": None, "minutes_estimated": False}
+
+
 def model_key(name):
     return "".join(str(name or "").split()).upper()
 
@@ -210,6 +246,14 @@ def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
             power[key] = rounded(power[key])
 
     state = charge_state(current, input_w, output_w)
+    # A small drain beside the grid or the sun; see GRID_HOLD_W. Both are
+    # outside power for the charge state, while only the grid is AC input.
+    grid = grid_connected(kv, power["ac_in_w"], power["dc_in_w"])
+    outside = bool(grid) or (power["dc_in_w"] or 0) > 0
+    held = (state == "discharging" and outside and voltage is not None and current is not None
+            and -voltage * current < GRID_HOLD_W)
+    if held:
+        state = "idle"
     if state == "charging":
         minutes = rounded(kv.get("remain_charging_time"))
     elif state == "discharging":
@@ -224,7 +268,7 @@ def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
     # station gives no runtime for it, or only its ceiling, so the bridge
     # works one out from the stored energy.
     estimated = False
-    slow_drain = state == "idle" and current is not None and current < 0
+    slow_drain = state == "idle" and not held and not outside and current is not None and current < 0
     capped = state == "discharging" and minutes is not None and minutes >= REMAIN_TIME_CEILING
     if slow_drain or capped:
         estimate = drain_runtime(model.get("capacity_wh"), soc, voltage, current)
@@ -253,6 +297,8 @@ def snapshot(kv, extract_soc, model=None, switches=None, declared=None):
         "ac_on": bool(kv.get(switches["ac"])) if "ac" in switches else None,
         "dc_on": bool(kv.get(switches["dc"])) if "dc" in switches else None,
         "ups_on": bool(kv.get("ups_status_hm")),
+        # Whether mains reaches the AC input; see grid_connected.
+        "ac_in_connected": grid,
         "packs": attached_packs(kv),
         "energy": energy_counters(kv),
     }

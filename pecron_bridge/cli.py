@@ -23,7 +23,7 @@ from .discovery import relocate, remember_home
 from .errors import BridgeError, NotConfigured, SetupError, StoreError
 from .history import CHART_SPANS, DEFAULT_CHART_SPAN, read_history, record_history
 from .power_guard import set_power_guard
-from .readings import GRID_SETTINGS, SWITCH_CODES
+from .readings import GRID_SETTINGS, SWITCH_CODES, held_beside_grid
 from .setup import (
     Setup,
     cloud_disable,
@@ -108,6 +108,11 @@ def run(args):
             now = time.time()
             result["measured_capacity"] = track_capacity(station.device, result, now)
             result["history"] = record_history(station.device, result, now, span=args.chart_span)
+            # A single reading of 0 W from the grid does not make a pack
+            # beside it discharge; the history knows the grid is there.
+            # (Power from PV holds it steady in snapshot itself.)
+            if result["history"].get("ac_in") is True:
+                result.update(held_beside_grid(result))
         return result
 
 

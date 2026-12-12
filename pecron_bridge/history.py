@@ -1,13 +1,14 @@
 """The plugin's own record of readings, as the station keeps none: charge and
-power for the panel's chart, over the last hour, 6 hours or day, and energy
-and time on battery per day for the stats block."""
+power for the panel's chart, over the last hour, 6 hours or day, when AC
+input was lost or came back, and energy and time on battery per day for the
+stats block."""
 
 import datetime
 import json
 import os
 
 from .common import number
-from .readings import IDLE_CURRENT_A
+from .readings import GRID_HOLD_W, IDLE_CURRENT_A
 
 # Every reading is kept this long, for the shortest chart.
 RAW_SPAN = 3600
@@ -26,6 +27,14 @@ MAX_GAP = 330
 SPELL_MERGE = 300
 # Days kept, today included: enough for the week.
 DAYS_KEPT = 7
+# AC input coming and going is kept this long.
+AC_EVENTS_SPAN = DAYS_KEPT * 86400
+# AC input counts as lost once this many readings in a row, this many
+# seconds apart or more, show none. A plugged-in F3000LFP at 100 % with its
+# AC output off reads 0 W from the grid now and then, for one reading,
+# between readings of about 50 W, and has no bypass flag to tell it is there.
+AC_LOST_READINGS = 2
+AC_LOST_AFTER = 45
 
 
 def history_state_path():
@@ -33,14 +42,41 @@ def history_state_path():
     return os.path.join(state, "pecron", "history.json")
 
 
-def on_battery(reading):
-    """Whether the pack is giving power, by its current as the charge state
-    is; by the state when there is no current. The pack's own slow drain,
-    inside the idle band, is not running on battery."""
+def on_battery(reading, grid=False):
+    """Whether the station runs on its pack, as the charge state counts it:
+    the pack giving power, by its current, or by the state when there is no
+    current. The pack's own slow drain, inside the idle band, is not running
+    on battery; nor, with outside power coming in, is a drain under
+    GRID_HOLD_W, as a full F3000LFP gives 15 W beside 50 W from the grid
+    until it tops the pack up. A bigger drain is a load past what the grid
+    or the sun gives, and runs the pack down. grid says the grid is known
+    to be there, though this reading shows none."""
+    outside = grid or ac_present(reading) is True or (number(reading.get("dc_in_w")) or 0) > 0
+    drain = -(number(reading.get("battery_w")) or 0)
+    if outside and drain < GRID_HOLD_W:
+        return False
     current = number(reading.get("current"))
     if current is not None:
         return current < -IDLE_CURRENT_A
     return reading.get("state") == "discharging" and not reading.get("minutes_estimated")
+
+
+def ac_present(reading):
+    """Whether mains reaches the AC input: the reading's ac_in_connected, from
+    the station's charger status (see readings.grid_connected), else power
+    coming in, or the outlets in bypass, as UPS mode runs them from the grid.
+    None for a station with no AC input reading.
+
+    Tried on an F3000LFP plugged in at 100 %: with its AC output on, the
+    bypass flag stays while the input reads 0-53 W; with it off, the flag
+    goes and the input reads about 50 W with a 0 now and then, which
+    record() does not take for AC lost; see AC_LOST_READINGS."""
+    if reading.get("ac_in_connected") is not None:
+        return reading["ac_in_connected"]
+    if reading.get("ups_on") is True:
+        return True
+    ac_in = number(reading.get("ac_in_w"))
+    return None if ac_in is None else ac_in > 0
 
 
 def day_of(at):
@@ -148,7 +184,27 @@ def record(state, reading, now):
     if soc is None or (last is not None and at <= last["t"]):
         return False
     totals = {k: v for k, v in ((reading.get("energy") or {}).get("total") or {}).items() if v is not None}
-    battery = on_battery(reading)
+    # AC input lost or back: [t, 1 if back], at the first reading to show it.
+    # Back counts at once; lost only once it lasts, see AC_LOST_READINGS.
+    ac = ac_present(reading)
+    events = [e for e in state.get("ac_events", []) if e[0] > at - AC_EVENTS_SPAN]
+    if ac is True:
+        if state.get("ac") is False:
+            events.append([round(at), 1])
+        state["ac"] = True
+        state.pop("ac_missing", None)
+    elif ac is False and state.get("ac") is None:
+        state["ac"] = False
+    elif ac is False and state["ac"] is True:
+        missing = state.setdefault("ac_missing", {"since": at, "readings": 0})
+        missing["readings"] += 1
+        if missing["readings"] >= AC_LOST_READINGS and at - missing["since"] >= AC_LOST_AFTER:
+            events.append([round(missing["since"]), 0])
+            state["ac"] = False
+            state.pop("ac_missing")
+    state["ac_events"] = events
+    # AC input known to be there counts, though this reading shows none.
+    battery = on_battery(reading, grid=state.get("ac") is True)
     days = state.setdefault("days", {})
     today = days.setdefault(day_of(at), {})
     # A new day starts from the counters of the reading before it.
@@ -197,12 +253,15 @@ def save_state(state, path):
 
 def history_view(state, span=DEFAULT_CHART_SPAN):
     """What the panel shows from the record: {"chart": points, "chart_span":
-    seconds, "chart_gap": seconds, "since": when the record began,
+    seconds, "chart_gap": seconds, "ac_events": [[t, 1 if back], ...] over
+    the span, "ac_last": the latest of the week, "ac_in": whether AC input is
+    there now, "since": when the record began,
     "periods": {"today", "week", "tracked"}}, each period {"energy": {flow:
     Wh}, "battery_s", "spells"}. See chart_points for the points."""
     seconds = CHART_SPANS.get(span, CHART_SPANS[DEFAULT_CHART_SPAN])[0]
     if "since" not in state:
-        return {"chart": [], "chart_span": seconds, "chart_gap": MAX_GAP, "since": None, "periods": {}}
+        return {"chart": [], "chart_span": seconds, "chart_gap": MAX_GAP, "since": None, "periods": {},
+                "ac_events": [], "ac_last": None, "ac_in": None}
     points, gap = chart_points(state, span)
     days = state.get("days", {})
     reference = state["last"]["t"]
@@ -210,8 +269,12 @@ def history_view(state, span=DEFAULT_CHART_SPAN):
     week_keys = {day_of(reference - k * 86400) for k in range(DAYS_KEPT)}
     empty = {"energy": {}, "battery_s": 0, "spells": 0}
     since = state["since"]
+    events = state.get("ac_events", [])
     return {
         "chart": points,
+        "ac_events": [e for e in events if e[0] > reference - seconds],
+        "ac_last": events[-1] if events else None,
+        "ac_in": state.get("ac"),
         "chart_span": seconds,
         "chart_gap": gap,
         "since": since["at"],

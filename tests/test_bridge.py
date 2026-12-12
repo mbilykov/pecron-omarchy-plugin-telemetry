@@ -404,3 +404,80 @@ def test_every_setting_group_is_named(language):
     for group in set(tsl.SETTING_GROUPS.values()) | {"screenOff"}:
         assert strings.get(f"setting.{group}.label"), group
         assert strings.get(f"setting.{group}.hint"), group
+
+
+def test_a_full_pack_beside_the_grid_holds_steady():
+    # An F3000LFP at 100 % with AC in: 50 W from the grid, 16 W from the pack.
+    kv = {
+        "host_packet_data_jdb": {"host_packet_electric_percentage": 100, "host_packet_voltage": 54, "host_packet_current": -0.3},
+        "ac_data_input_hm": {"ac_power": 50},
+        "ups_status_hm": True,
+        "remain_time": 5940,
+    }
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    assert (reading["state"], reading["minutes"], reading["minutes_estimated"]) == ("idle", None, False)
+
+
+def test_a_load_past_the_grid_still_discharges():
+    kv = {
+        "host_packet_data_jdb": {"host_packet_electric_percentage": 80, "host_packet_voltage": 52, "host_packet_current": -10},
+        "ac_data_input_hm": {"ac_power": 1500},
+        "ups_status_hm": True,
+        "remain_time": 300,
+    }
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    assert (reading["state"], reading["minutes"]) == ("discharging", 300)
+
+
+def test_the_bypass_flag_alone_means_the_grid():
+    kv = {
+        "host_packet_data_jdb": {"host_packet_electric_percentage": 100, "host_packet_voltage": 54, "host_packet_current": -0.1},
+        "ups_status_hm": True,
+    }
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    # Not the slow-drain estimate of a pack on its own.
+    assert (reading["state"], reading["minutes"]) == ("idle", None)
+
+
+def test_a_drain_beside_a_grid_known_to_be_there_holds_steady():
+    # A plugged-in F3000LFP at 100 % reading 0 W from the grid for once.
+    reading = {"state": "discharging", "minutes": 5940, "minutes_estimated": True, "battery_w": -16}
+    assert readings.held_beside_grid(reading) == {"state": "idle", "minutes": None, "minutes_estimated": False}
+    assert readings.held_beside_grid({**reading, "battery_w": -400}) == {}
+    assert readings.held_beside_grid({**reading, "state": "charging"}) == {}
+
+
+def test_the_charger_status_tells_the_grid_is_there():
+    # An F3000LFP plugged in at 100 %, its AC output off: no bypass flag, and
+    # the AC input reading 0 W for once.
+    pack = {"host_packet_electric_percentage": 100, "host_packet_voltage": 56.7, "host_packet_current": -0.3}
+    kv = {"host_packet_data_jdb": pack, "ac_data_input_hm": {"ac_power": 0}, "device_status_hm": 1, "remain_time": 5994}
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    assert reading["ac_in_connected"] is True
+    assert (reading["state"], reading["minutes"]) == ("idle", None)
+    # The cable pulled: status 0.
+    reading = readings.snapshot({**kv, "device_status_hm": 0}, monitor_data.extract_soc, {"capacity_wh": 3072})
+    assert reading["ac_in_connected"] is False
+    assert reading["state"] == "discharging"
+
+
+def test_charging_from_solar_alone_is_not_the_grid():
+    kv = {"ac_data_input_hm": {"ac_power": 0}, "dc_data_input_hm": {"dc_input_power": 300}, "device_status_hm": 1}
+    assert readings.grid_connected(kv, 0, 300) is False
+    assert readings.grid_connected(kv, 200, 300) is True
+    assert readings.grid_connected({}, None, None) is None
+    assert readings.grid_connected({}, 0, None) is False
+
+
+def test_a_small_drain_beside_the_sun_holds_steady():
+    # Solar alone, no grid: outside power for the charge state, not AC input.
+    kv = {
+        "host_packet_data_jdb": {"host_packet_electric_percentage": 100, "host_packet_voltage": 54, "host_packet_current": -0.3},
+        "ac_data_input_hm": {"ac_power": 0},
+        "dc_data_input_hm": {"dc_input_power": 120},
+        "device_status_hm": 1,
+        "remain_time": 5940,
+    }
+    reading = readings.snapshot(kv, monitor_data.extract_soc, {"capacity_wh": 3072})
+    assert reading["ac_in_connected"] is False
+    assert (reading["state"], reading["minutes"], reading["minutes_estimated"]) == ("idle", None, False)
