@@ -281,6 +281,54 @@ def test_cloud_value(value, dtype, expected):
     assert cloud.cloud_value(value, dtype) == expected
 
 
+# A station switched off stops reporting to the cloud. Its last report 400 s
+# old, and "online" last saved from a report: the cloud's own flag is asked
+# at once, not after CLOUD_ONLINE_INTERVAL.
+class FakeCloud(cloud.CloudTransport):
+    def __init__(self, cache, flag):
+        super().__init__("/nonexistent", {"device_key": "DK", "product_key": "PK", "tsl_cache": {}})
+        self.cache, self.flag, self.asked = cache, flag, 0
+
+    def load_cache(self):
+        return dict(self.cache)
+
+    def save_cache(self, **changes):
+        self.cache.update(changes)
+
+    def fetch(self):
+        return {"soc": 91}, self.cache["report"]
+
+    def online(self):
+        self.asked += 1
+        return self.flag
+
+
+def test_a_quiet_station_is_asked_about_at_once(monkeypatch):
+    now = 1_000_000.0
+    cache = {"device_key": "DK", "report": now - 400, "online": True, "online_at": now - 200}
+    fake = FakeCloud(cache, flag=False)
+    fake.fresh = True
+    monkeypatch.setattr(cloud.time, "time", lambda: now)
+    assert fake.read_status() == {}
+    assert fake.asked == 1
+    assert "station offline" in fake.last_error
+    # Asked since it went quiet: not again until CLOUD_ONLINE_INTERVAL.
+    assert fake.read_status() == {}
+    assert fake.asked == 1
+    monkeypatch.setattr(cloud.time, "time", lambda: now + cloud.CLOUD_ONLINE_INTERVAL)
+    fake.read_status()
+    assert fake.asked == 2
+
+
+def test_a_recent_report_needs_no_question(monkeypatch):
+    now = 1_000_000.0
+    fake = FakeCloud({"device_key": "DK", "report": now - 60}, flag=False)
+    fake.fresh = True
+    monkeypatch.setattr(cloud.time, "time", lambda: now)
+    assert fake.read_status() == {"soc": 91}
+    assert fake.asked == 0
+
+
 # --- Writing ----------------------------------------------------------------
 
 @pytest.mark.parametrize("pair, error", [

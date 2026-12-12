@@ -29,8 +29,9 @@ CLOUD_DAILY_LIMIT = 1280
 # warning colour at the same point.
 CLOUD_SAVING_FROM = 1000
 CLOUD_SAVING_INTERVAL = 300
-# The online flag costs a request of its own, so it is asked at most this
-# often; a fresh report from the station answers it for free.
+# The online flag costs a request of its own: it is asked once as soon as a
+# reading goes stale, then at most this often. A fresh report from the
+# station answers it for free.
 CLOUD_ONLINE_INTERVAL = 600
 CLOUD_TIMEOUT = 10.0
 # A send that timed out may still have landed, and a slow mobile network
@@ -217,6 +218,17 @@ class CloudTransport:
                 return None if status is None else status == 1
         return None
 
+    @staticmethod
+    def ask_online(cache, read_at, now):
+        """Whether to ask the cloud's online flag for a reading past
+        CLOUD_STALE: at once the first time, as a station switched off stops
+        reporting, then every CLOUD_ONLINE_INTERVAL. A recent report says
+        nothing about a station that has since gone quiet."""
+        asked = cache.get("asked_at", 0)
+        if cache.get("online") is None or asked < (read_at or 0) + CLOUD_STALE:
+            return True
+        return now - asked >= CLOUD_ONLINE_INTERVAL
+
     def read_status(self):
         self.read_at = None
         self.last_error = ""
@@ -235,9 +247,9 @@ class CloudTransport:
                     # A recent report is proof enough that it is online.
                     online = True
                     changes.update(online=True, online_at=now)
-                elif online is None or now - cache.get("online_at", 0) >= CLOUD_ONLINE_INTERVAL:
+                elif self.ask_online(cache, read_at, now):
                     online = self.online()
-                    changes.update(online=online, online_at=now)
+                    changes.update(online=online, online_at=now, asked_at=now)
                 self.save_cache(**changes)
             else:
                 kv, read_at = cache["kv"], cache.get("read_at")
