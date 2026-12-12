@@ -20,10 +20,12 @@ def local(*parts):
 NOON = local(2026, 12, 10, 12, 0)
 
 
-def reading(soc=80, current=-2.0, ac_in=1000, ac_out=500, **extra):
+def reading(soc=80, current=-2.0, ac_in=1000, ac_out=500, input_w=0, output_w=40, **extra):
     return {
         "soc": soc,
         "current": current,
+        "input_w": input_w,
+        "output_w": output_w,
         "energy": {"total": {"ac_in": ac_in, "pv_in": 0, "ac_out": ac_out, "dc_out": 0}},
         **extra,
     }
@@ -33,8 +35,8 @@ def reading(soc=80, current=-2.0, ac_in=1000, ac_out=500, **extra):
 def record(tmp_path):
     path = tmp_path / "history.json"
 
-    def record(at, **values):
-        return history.record_history(DEVICE, reading(**values), at, path=str(path))
+    def record(at, span="1h", **values):
+        return history.record_history(DEVICE, reading(**values), at, path=str(path), span=span)
 
     record.path = path
     return record
@@ -43,7 +45,8 @@ def record(tmp_path):
 def test_the_first_reading_starts_the_record(record):
     result = record(NOON)
     assert result["since"] == round(NOON)
-    assert result["chart"] == [[round(NOON), 80, 1]]
+    assert result["chart"] == [[round(NOON), 80, 1, 0, 40]]
+    assert (result["chart_span"], result["chart_gap"]) == (3600, history.MAX_GAP)
     assert result["periods"]["today"] == {
         "energy": {"ac_in": 0, "pv_in": 0, "ac_out": 0, "dc_out": 0},
         "battery_s": 0,
@@ -136,7 +139,7 @@ def test_the_chart_keeps_the_last_hour(record):
         result = record(NOON + k)
     times = [point[0] for point in result["chart"]]
     assert times[-1] == round(NOON + 3990)
-    assert times[0] > NOON + 3990 - history.CHART_SPAN
+    assert times[0] > NOON + 3990 - history.RAW_SPAN
 
 
 def test_a_reading_already_recorded_is_not_counted_again(record):
@@ -169,3 +172,63 @@ def test_a_station_without_counters_still_has_a_chart(record, tmp_path):
 def test_an_unreadable_file_starts_over(record):
     record.path.write_text("{not json")
     assert record(NOON)["since"] == round(NOON)
+
+
+def test_six_hours_take_a_point_a_minute(record):
+    start = NOON - 7 * 3600
+    # A reading a minute for 7 hours, then four in the last minute.
+    for k in range(0, 7 * 3600, 60):
+        record(start + k, input_w=0, output_w=10)
+    for k, watts in enumerate((100, 200, 300, 400)):
+        result = record(start + 7 * 3600 + k * 15, span="6h", input_w=watts, output_w=10)
+    points = result["chart"]
+    assert result["chart_span"] == 21600
+    assert result["chart_gap"] == 60 + history.MAX_GAP
+    assert len(points) == 360
+    # The last minute's readings: the last charge and time, power averaged.
+    assert points[-1][0] == round(start + 7 * 3600 + 45)
+    assert points[-1][3:] == [250, 10]
+
+
+def test_a_day_takes_a_point_every_five_minutes(record):
+    for k in range(0, 25 * 3600, 120):
+        result = record(NOON - 25 * 3600 + k, span="24h", current=-2.0 if k % 600 == 0 else 1.0)
+    points = result["chart"]
+    assert result["chart_span"] == 86400
+    assert result["chart_gap"] == 300 + history.MAX_GAP
+    assert 287 <= len(points) <= 289
+    # On battery for one minute in ten: every other five-minute point.
+    assert {p[2] for p in points} == {0, 1}
+
+
+def test_the_history_command_needs_no_station(record):
+    record(NOON)
+    record(NOON + 30)
+    result = history.read_history("6h", path=str(record.path))
+    assert result["ok"] is True
+    assert result["history"]["chart_span"] == 21600
+    assert len(result["history"]["chart"]) == 1
+    assert result["history"]["since"] == round(NOON)
+
+
+def test_a_record_from_1_5_0_gets_its_minutes(record):
+    record.path.write_text(json.dumps({
+        "device": "ABC",
+        "since": {"at": NOON, "totals": {}},
+        "last": {"t": NOON + 90, "battery": False, "totals": {}},
+        "chart": [[NOON, 80, 0], [NOON + 30, 80, 0], [NOON + 90, 79, 1]],
+    }))
+    result = history.read_history("6h", path=str(record.path))
+    assert [p[:3] for p in result["history"]["chart"]] == [[NOON + 30, 80, 0], [NOON + 90, 79, 1]]
+
+
+def test_minutes_begun_late_get_the_hour_before(record):
+    record.path.write_text(json.dumps({
+        "device": "ABC",
+        "since": {"at": NOON, "totals": {}},
+        "last": {"t": NOON + 600, "battery": False, "totals": {}},
+        "chart": [[NOON, 80, 0], [NOON + 60, 80, 0], [NOON + 600, 79, 0, 5, 6]],
+        "minutes": [[NOON + 600, 79, 0, 5, 6, 1]],
+    }))
+    result = history.read_history("6h", path=str(record.path))
+    assert [p[0] for p in result["history"]["chart"]] == [NOON, NOON + 60, NOON + 600]

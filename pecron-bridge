@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Local-network bridge between the Omarchy widget and a Pecron power station.
 
-    pecron-bridge [--config FILE] status
+    pecron-bridge [--config FILE] [--chart-span {1h|6h|24h}] status
+    pecron-bridge [--chart-span {1h|6h|24h}] history
     pecron-bridge [--config FILE] set {ac|dc} {on|off}
     pecron-bridge [--config FILE] settings CODE={on|off|N} [CODE=...]
     pecron-bridge [--config FILE] import-config SOURCE
@@ -19,6 +20,8 @@ Protocol code is vendored under vendor/pecron_monitor. import-config copies the
 fields this bridge needs out of a pecron-monitor config.yaml, leaving the cloud
 password behind, and puts the station's auth_key in the secret store.
 migrate-secrets moves an auth_key left in config.yaml into the store.
+status adds each reading to the widget's own history and returns it, with the
+chart over --chart-span; history returns it as it stands, with no reading.
 
 setup connects a station from the panel in steps, each one JSON line on stdin,
 so the password never becomes a process argument:

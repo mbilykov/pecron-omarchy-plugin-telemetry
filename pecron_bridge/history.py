@@ -1,6 +1,6 @@
-"""The plugin's own record of readings, as the station keeps none: the charge
-over the last hour for the panel's chart, and energy and time on battery per
-day for the stats block."""
+"""The plugin's own record of readings, as the station keeps none: charge and
+power for the panel's chart, over the last hour, 6 hours or day, and energy
+and time on battery per day for the stats block."""
 
 import datetime
 import json
@@ -9,8 +9,15 @@ import os
 from .common import number
 from .readings import IDLE_CURRENT_A
 
-# The chart's span, back from the latest reading.
-CHART_SPAN = 3600
+# Every reading is kept this long, for the shortest chart.
+RAW_SPAN = 3600
+# After that, one point a minute, for the longest.
+MINUTES_SPAN = 86400
+# The chart's spans, as `--chart-span` takes them: seconds back from the
+# latest reading, and how many seconds each point covers. The day's points
+# are five of the minutes' each, so every span has a few hundred at most.
+CHART_SPANS = {"1h": (3600, 0), "6h": (21600, 60), "24h": (86400, 300)}
+DEFAULT_CHART_SPAN = "1h"
 # Readings further apart than this leave a gap: what happened between them is
 # unknown. Covers the cloud's slowest pace, as the capacity count does.
 MAX_GAP = 330
@@ -72,85 +79,169 @@ def day_period(day):
     }
 
 
-def record_history(device, reading, now, path=None):
-    """Add a reading to the history, and return what the panel shows from
-    it: {"chart": [[t, soc, on_battery], ...] over CHART_SPAN, "since": when
-    the record began, "periods": {"today", "week", "tracked"}}, each period
-    {"energy": {flow: Wh}, "battery_s", "spells"}.
-
-    Energy comes from the station's all-time counters: a day's is the gain
-    since the reading before its first, so nothing between two days is lost.
-    Time on battery adds up the time between two readings both on battery,
-    no further apart than MAX_GAP. A reading already recorded, as the cloud
-    relays the same one until the station reports again, is not counted
-    twice."""
-    path = path or history_state_path()
+def load_state(device, path):
+    """The saved record, or a new one for another station or a bad file. With
+    device None, the record of whichever station it is."""
     try:
         with open(path, encoding="utf-8") as handle:
             state = json.load(handle)
     except (OSError, ValueError):
         state = {}
-    if not isinstance(state, dict) or state.get("device") != device.get("device_key"):
-        state = {"device": device.get("device_key")}
+    if not isinstance(state, dict) or (device is not None and state.get("device") != device.get("device_key")):
+        state = {"device": (device or {}).get("device_key")}
+    # A record from 1.5.0 kept only the last hour: its minutes start there.
+    # Each reading goes to both, so this finds nothing after the first time.
+    minutes = state.get("minutes", [])
+    first = minutes[0][0] // 60 if minutes else float("inf")
+    older = []
+    for point in state.get("chart", []):
+        if point[0] // 60 >= first:
+            break
+        point = (point + [None, None])[:5] + [1]
+        if older and older[-1][0] // 60 == point[0] // 60:
+            older[-1] = merged([older[-1], point])
+        else:
+            older.append(point)
+    if older:
+        state["minutes"] = older + minutes
+    return state
 
+
+def merged(points):
+    """Points of the minutes, [t, soc, on battery, in W, out W, readings],
+    made one: the last charge and time, on battery if any was, the power
+    averaged over the readings."""
+    count = sum(p[5] for p in points)
+
+    def mean(index):
+        known = [(p[index], p[5]) for p in points if p[index] is not None]
+        weight = sum(n for _, n in known)
+        return round(sum(v * n for v, n in known) / weight) if weight else None
+
+    last = points[-1]
+    return [last[0], last[1], int(any(p[2] for p in points)), mean(3), mean(4), count]
+
+
+def chart_points(state, span):
+    """The chart for a span from CHART_SPANS: [[t, soc, on battery, in W,
+    out W], ...] and the gap, in seconds, past which two are not joined."""
+    seconds, step = CHART_SPANS.get(span, CHART_SPANS[DEFAULT_CHART_SPAN])
+    end = state.get("last", {}).get("t", 0)
+    if not step:
+        points = [(p + [None, None])[:5] for p in state.get("chart", [])]
+        return [p for p in points if p[0] > end - seconds], MAX_GAP
+    minutes = [p for p in state.get("minutes", []) if p[0] > end - seconds]
+    groups = {}
+    for point in minutes:
+        groups.setdefault(int(point[0] // step), []).append(point)
+    points = [merged(group)[:5] for _, group in sorted(groups.items())]
+    return points, step + MAX_GAP
+
+
+def record(state, reading, now):
+    """Add a reading to the record. False when it adds nothing: no charge, or
+    a reading already recorded, as the cloud relays the same one until the
+    station reports again."""
     at = number(reading.get("read_at")) or now
     soc = number(reading.get("soc"))
+    last = state.get("last")
+    if soc is None or (last is not None and at <= last["t"]):
+        return False
     totals = {k: v for k, v in ((reading.get("energy") or {}).get("total") or {}).items() if v is not None}
     battery = on_battery(reading)
-    last = state.get("last")
     days = state.setdefault("days", {})
-
-    if soc is not None and (last is None or at > last["t"]):
-        today = days.setdefault(day_of(at), {})
-        # A new day starts from the counters of the reading before it.
-        today.setdefault("base", (last or {}).get("totals") or totals)
-        if totals:
-            today["last"] = totals
-        if "since" not in state:
-            state["since"] = {"at": round(at), "totals": totals}
-        elif totals and not state["since"].get("totals"):
-            state["since"]["totals"] = totals
-        if battery:
-            gap = at - last["t"] if last else None
-            if last and last["battery"] and gap <= MAX_GAP:
-                today["battery_s"] = today.get("battery_s", 0) + gap
-                state["battery_s"] = state.get("battery_s", 0) + gap
-            if at - state.get("battery_seen", float("-inf")) > SPELL_MERGE:
-                today["spells"] = today.get("spells", 0) + 1
-                state["spells"] = state.get("spells", 0) + 1
-            state["battery_seen"] = at
-        state["last"] = {"t": at, "battery": battery, "totals": totals or (last or {}).get("totals")}
-        chart = [p for p in state.get("chart", []) if p[0] > at - CHART_SPAN]
-        chart.append([round(at), soc, int(battery)])
-        state["chart"] = chart
-        for day in sorted(days)[:-DAYS_KEPT]:
-            del days[day]
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            staging = path + ".tmp"
-            with open(staging, "w", encoding="utf-8") as handle:
-                json.dump(state, handle)
-            os.replace(staging, path)
-        except OSError:
-            pass  # Not worth failing a reading over.
-
+    today = days.setdefault(day_of(at), {})
+    # A new day starts from the counters of the reading before it.
+    today.setdefault("base", (last or {}).get("totals") or totals)
+    if totals:
+        today["last"] = totals
     if "since" not in state:
-        return {"chart": [], "since": None, "periods": {}}
-    reference = state.get("last", {}).get("t", at)
+        state["since"] = {"at": round(at), "totals": totals}
+    elif totals and not state["since"].get("totals"):
+        state["since"]["totals"] = totals
+    if battery:
+        gap = at - last["t"] if last else None
+        if last and last["battery"] and gap <= MAX_GAP:
+            today["battery_s"] = today.get("battery_s", 0) + gap
+            state["battery_s"] = state.get("battery_s", 0) + gap
+        if at - state.get("battery_seen", float("-inf")) > SPELL_MERGE:
+            today["spells"] = today.get("spells", 0) + 1
+            state["spells"] = state.get("spells", 0) + 1
+        state["battery_seen"] = at
+    state["last"] = {"t": at, "battery": battery, "totals": totals or (last or {}).get("totals")}
+
+    input_w, output_w = number(reading.get("input_w")), number(reading.get("output_w"))
+    point = [round(at), soc, int(battery), input_w, output_w]
+    state["chart"] = [p for p in state.get("chart", []) if p[0] > at - RAW_SPAN] + [point]
+    minutes = [p for p in state.get("minutes", []) if p[0] > at - MINUTES_SPAN]
+    if minutes and minutes[-1][0] // 60 == point[0] // 60:
+        minutes[-1] = merged([minutes[-1], point + [1]])
+    else:
+        minutes.append(point + [1])
+    state["minutes"] = minutes
+    for day in sorted(days)[:-DAYS_KEPT]:
+        del days[day]
+    return True
+
+
+def save_state(state, path):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        staging = path + ".tmp"
+        with open(staging, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, separators=(",", ":"))
+        os.replace(staging, path)
+    except OSError:
+        pass  # Not worth failing a reading over.
+
+
+def history_view(state, span=DEFAULT_CHART_SPAN):
+    """What the panel shows from the record: {"chart": points, "chart_span":
+    seconds, "chart_gap": seconds, "since": when the record began,
+    "periods": {"today", "week", "tracked"}}, each period {"energy": {flow:
+    Wh}, "battery_s", "spells"}. See chart_points for the points."""
+    seconds = CHART_SPANS.get(span, CHART_SPANS[DEFAULT_CHART_SPAN])[0]
+    if "since" not in state:
+        return {"chart": [], "chart_span": seconds, "chart_gap": MAX_GAP, "since": None, "periods": {}}
+    points, gap = chart_points(state, span)
+    days = state.get("days", {})
+    reference = state["last"]["t"]
     today_key = day_of(reference)
     week_keys = {day_of(reference - k * 86400) for k in range(DAYS_KEPT)}
     empty = {"energy": {}, "battery_s": 0, "spells": 0}
     since = state["since"]
     return {
-        "chart": state.get("chart", []),
+        "chart": points,
+        "chart_span": seconds,
+        "chart_gap": gap,
         "since": since["at"],
         "periods": {
             "today": day_period(days[today_key]) if today_key in days else empty,
             "week": added(*(day_period(days[k]) for k in sorted(days) if k in week_keys)),
             "tracked": {
-                "energy": counters_between(since.get("totals"), state.get("last", {}).get("totals")),
+                "energy": counters_between(since.get("totals"), state["last"].get("totals")),
                 "battery_s": round(state.get("battery_s", 0)),
                 "spells": state.get("spells", 0),
             },
         },
     }
+
+
+def record_history(device, reading, now, path=None, span=DEFAULT_CHART_SPAN):
+    """Add a reading to the history and return history_view's for it.
+
+    Energy comes from the station's all-time counters: a day's is the gain
+    since the reading before its first, so nothing between two days is lost.
+    Time on battery adds up the time between two readings both on battery,
+    no further apart than MAX_GAP."""
+    path = path or history_state_path()
+    state = load_state(device, path)
+    if record(state, reading, now):
+        save_state(state, path)
+    return history_view(state, span)
+
+
+def read_history(span=DEFAULT_CHART_SPAN, path=None):
+    """The history as it stands, for `pecron-bridge history`: no reading, so
+    a new chart span shows at once, with no session with the station."""
+    return {"ok": True, "history": history_view(load_state(None, path or history_state_path()), span)}

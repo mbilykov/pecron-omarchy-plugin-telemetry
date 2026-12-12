@@ -21,7 +21,7 @@ from .config import (
 )
 from .discovery import relocate, remember_home
 from .errors import BridgeError, NotConfigured, SetupError, StoreError
-from .history import record_history
+from .history import CHART_SPANS, DEFAULT_CHART_SPAN, read_history, record_history
 from .power_guard import set_power_guard
 from .readings import GRID_SETTINGS, SWITCH_CODES
 from .setup import (
@@ -70,6 +70,8 @@ def status(config_path, station):
 
 def run(args):
     config = os.path.abspath(os.path.expanduser(args.config))
+    if args.command == "history":
+        return read_history(args.chart_span)
     if args.command == "power-guard":
         return set_power_guard(args.state == "on")
     if args.command == "import-config":
@@ -105,7 +107,7 @@ def run(args):
         if result.get("soc") is not None:
             now = time.time()
             result["measured_capacity"] = track_capacity(station.device, result, now)
-            result["history"] = record_history(station.device, result, now)
+            result["history"] = record_history(station.device, result, now, span=args.chart_span)
         return result
 
 
@@ -115,8 +117,11 @@ def main():
     parser.add_argument("--grid", choices=sorted(GRID_SETTINGS),
                         help="the panel's Grid voltage, for the spec-sheet ratings; "
                              "from the account region when left out")
+    parser.add_argument("--chart-span", choices=list(CHART_SPANS), default=DEFAULT_CHART_SPAN,
+                        help="how far back the chart in the history goes")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
+    commands.add_parser("history", help="the history as it stands, with no reading")
     setter = commands.add_parser("set")
     setter.add_argument("outputs", nargs="+", choices=sorted(SWITCH_CODES), metavar="OUTPUT")
     setter.add_argument("state", choices=("on", "off"))
