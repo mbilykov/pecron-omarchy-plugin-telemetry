@@ -624,3 +624,26 @@ def test_on_station_network(monkeypatch, route, state, reached):
     monkeypatch.setattr(wifi, "helper", lambda argv: (0, json.dumps([route])))
     monkeypatch.setattr(wifi, "operstate", lambda interface: state)
     assert wifi.on_station_network("192.168.0.200") is reached
+
+
+def test_a_bluetooth_reading_waits_for_its_marker(monkeypatch):
+    """With Wi-Fi gone the station spaces a reading's packets out: the wait
+    after the first goes on until the marker is in, not a short tail."""
+    link = bluetooth.BleTransport.__new__(bluetooth.BleTransport)
+    link.indications, link.marker = [], "ac_switch_hm"
+    # Two notifications, one packet each: the marker comes in the second.
+    arriving = [b"\x1b\x00\x00first", b"\x1b\x00\x00second"]
+    waits = []
+
+    def recv(timeout):
+        waits.append(timeout)
+        return arriving.pop(0) if arriving else None
+
+    monkeypatch.setattr(link, "_recv", recv)
+    monkeypatch.setattr(link, "_packets", lambda raw: [{"cmd": 0x0014, "part": raw}] if raw else [])
+    monkeypatch.setattr(link, "_reading", lambda packets: {"ac_switch_hm": True} if packets and b"second" in packets[0]["part"] else {"soc": 1} if packets else {})
+    link._collect(until=(0x0014,), complete=lambda packets: link.marker in link._reading(packets))
+    # Waiting after the first packet was the reply's whole limit, not BLE_TAIL;
+    # after the marker, the tail.
+    assert waits[1] > bluetooth.BLE_TAIL
+    assert waits[2] <= bluetooth.BLE_TAIL

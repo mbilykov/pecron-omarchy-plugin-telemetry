@@ -124,6 +124,7 @@ class Station:
         if "bluetooth" in wanted and device.get("ble_address"):
             self.transports.append(("bluetooth", BleTransport(
                 device["ble_address"], device.get("ble_address_type"), auth_key, self.controls,
+                marker=self.marker,
             )))
         if "cloud" in wanted and config_path and device.get("cloud") and device.get("product_key"):
             self.transports.append(("cloud", CloudTransport(config_path, device)))

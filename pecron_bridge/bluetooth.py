@@ -26,7 +26,8 @@ BLE_CONNECT_TIMEOUT = 8.0
 # none has come for this long.
 BLE_QUIET = 1.5
 # Once the awaited packet is in, a reply is over after this much silence:
-# some models split a reading into several packets, sent back to back.
+# some models split a reading into several packets, sent back to back. A
+# reading waits for its marker instead, see read_status.
 BLE_TAIL = 0.5
 BLE_REPLY_LIMIT = 12.0
 # How long to listen for the station's advertisement when its address is
@@ -46,7 +47,9 @@ class BleTransport:
     LE addresses. The packets, encryption and parsing are the vendored
     protocol's, the same as over TCP."""
 
-    def __init__(self, address, address_type, auth_key_b64, controls):
+    def __init__(self, address, address_type, auth_key_b64, controls, marker=None):
+        """marker: the code that comes last in a reading, see
+        readings.reading_marker."""
         (self.protocol,) = vendored("protocol")
         self.address = address
         self.address_type = (
@@ -54,6 +57,7 @@ class BleTransport:
         )
         self.auth_key = base64.b64decode(auth_key_b64)
         self.controls = controls
+        self.marker = marker
         self.sock = None
         self.mtu = 23
         self.iv = None
@@ -100,13 +104,18 @@ class BleTransport:
             raise OSError(f"{len(value)} bytes do not fit the ATT MTU of {self.mtu}")
         self._request(struct.pack("<BH", 0x12, handle) + value, 0x13)
 
-    def _collect(self, quiet=BLE_QUIET, until=()):
+    def _collect(self, quiet=BLE_QUIET, until=(), complete=None):
         """The packets of one reply. until names the reply's packet commands:
         the wait lasts until one is in, up to BLE_REPLY_LIMIT, as a station
-        just switched on answers slowly; then a short silence ends it."""
+        just switched on answers slowly; then a short silence ends it.
+        complete, given the packets so far, says instead when they are in."""
         end = time.time() + BLE_REPLY_LIMIT
         while time.time() < end:
-            arrived = until and any(p.get("cmd") in until for p in self._packets(b"".join(self.indications)))
+            packets = self._packets(b"".join(self.indications))
+            if complete is not None:
+                arrived = complete(packets)
+            else:
+                arrived = until and any(p.get("cmd") in until for p in packets)
             wait = BLE_TAIL if arrived else end - time.time() if until else quiet
             got = self._recv(min(wait, end - time.time()))
             if got is None:
@@ -131,10 +140,10 @@ class BleTransport:
                 i += 1
         return found
 
-    def _send(self, cmd, payload=b"", quiet=BLE_QUIET, until=()):
+    def _send(self, cmd, payload=b"", quiet=BLE_QUIET, until=(), complete=None):
         self.packet_id = self.packet_id % 65535 + 1
         self._write(BLE_WRITE_HANDLE, self.protocol._ttlv_build_packet(cmd, payload, self.packet_id))
-        return self._collect(quiet, until)
+        return self._collect(quiet, until, complete)
 
     def _cipher(self):
         return AES_CBC(self.auth_key, self.iv)
@@ -181,14 +190,12 @@ class BleTransport:
         self.disconnect()
         return False
 
-    def read_status(self):
+    def _reading(self, packets):
+        """The kv of a reading's 0x0014 packets."""
         fields = []
-        try:
-            replies = self._send(0x0011, until=(0x0014,))
-        except OSError as error:
-            self.last_error = f"no reading: {getattr(error, 'strerror', None) or error}"
-            return {}
-        for packet in replies:
+        for packet in packets:
+            if packet.get("cmd") != 0x0014:
+                continue
             payload = packet.get("payload", b"")
             if len(payload) < 16:
                 continue
@@ -197,6 +204,28 @@ class BleTransport:
             except ValueError:
                 fields.extend(self.protocol._ttlv_parse_fields(payload))
         return self.protocol._fields_to_kv(fields, controls=self.controls) if fields else {}
+
+    def read_status(self):
+        """The station's reading. With a marker, the wait lasts until the
+        marker is in, up to BLE_REPLY_LIMIT, not only until a short silence:
+        with Wi-Fi gone, as when the router went off with AC, the station
+        sends the packets of a reading further apart."""
+        self.last_error = ""
+        complete = None
+        if self.marker:
+            def complete(packets):
+                return self.marker in self._reading(packets)
+        try:
+            replies = self._send(0x0011, until=(0x0014,), complete=complete)
+        except OSError as error:
+            self.last_error = f"no reading: {getattr(error, 'strerror', None) or error}"
+            return {}
+        kv = self._reading(replies)
+        if self.marker and self.marker not in kv:
+            # Which part came, to tell a slow station from a short reply.
+            count = sum(1 for p in replies if p.get("cmd") == 0x0014)
+            self.last_error = f"incomplete reading: {count} packets, {len(kv)} fields, no {self.marker}"
+        return kv
 
     def send_control(self, control_id, on, ctrl_type="BOOL", verify=False):
         """True once the station acknowledged the write; confirmation is the
