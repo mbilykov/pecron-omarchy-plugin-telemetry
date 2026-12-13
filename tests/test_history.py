@@ -283,6 +283,35 @@ def test_ac_input_lost_and_back(record):
     assert result["ac_in"] is True
 
 
+def test_a_gap_in_the_readings_starts_ac_input_afresh(record):
+    record(NOON, ac_in_w=300)
+    record(NOON + 30, ac_in_w=0)
+    result = record(NOON + 90, ac_in_w=0)
+    assert result["ac_last"] == [round(NOON + 30), 0]
+    assert result["ac_resumed"] is None
+    # The station off for ten hours: when it comes back, the grid may have
+    # come and gone; its return is no event, only what it shows from then.
+    back = NOON + 10 * 3600
+    result = record(back, ac_in_w=250)
+    assert result["ac_last"] == [round(NOON + 30), 0]
+    assert (result["ac_resumed"], result["ac_in"]) == (round(back), True)
+    # Lost after that counts as before.
+    record(back + 30, ac_in_w=0)
+    result = record(back + 90, ac_in_w=0)
+    assert result["ac_last"] == [round(back + 30), 0]
+
+
+def test_a_record_from_before_resumed_finds_its_last_gap(record):
+    record(NOON, ac_in_w=0)
+    record(NOON + 60, ac_in_w=0)
+    state = json.loads(record.path.read_text())
+    state["minutes"] += [[NOON + 7200, 80, 1, 0, 40, 1]]
+    state["last"]["t"] = NOON + 7200
+    del state["resumed"]
+    record.path.write_text(json.dumps(state))
+    assert record(NOON + 7230, ac_in_w=0)["ac_resumed"] == round(NOON + 7200)
+
+
 def test_the_bypass_counts_as_ac_input(record):
     record(NOON, ac_in_w=0)
     result = record(NOON + 30, ac_in_w=0, ups_on=True)
@@ -304,7 +333,7 @@ def test_a_station_without_ac_input_has_no_events(tmp_path):
 def test_ac_events_past_the_span_stay_the_latest(record):
     record(NOON, ac_in_w=300)
     record(NOON + 30, ac_in_w=0)
-    record(NOON + 60, ac_in_w=0)
+    record(NOON + 90, ac_in_w=0)
     result = record(NOON + 2 * 3600, ac_in_w=0)
     assert result["ac_events"] == []
     assert result["ac_last"] == [round(NOON + 30), 0]

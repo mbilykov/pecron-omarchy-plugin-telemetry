@@ -243,6 +243,8 @@
   "chart.onBattery": "Akkubetrieb",
   "chart.acLost": "AC IN weg %1 · %2",
   "chart.acBack": "AC IN zurück %1 · %2",
+  "chart.acNoneSince": "Kein AC IN seit Wiederaufnahme der Daten %1 · %2",
+  "chart.acOnSince": "AC IN da seit Wiederaufnahme der Daten %1 · %2",
   "chart.waiting": "Der Verlauf füllt sich mit jeder Messung.",
 
   "stats.period.today.label": "Heute",

@@ -29,7 +29,7 @@ Box {
     { span: block.span, gap: block.current ? block.history.chart_gap : 0, powerHeight: powerBand.height,
       acEvents: block.current ? block.history.ac_events : [] })
   readonly property string acLine: Model.acStatus(block.theme.strings, block.history, block.station.now)
-  readonly property bool acBack: !!block.history && !!block.history.ac_last && block.history.ac_last[1] === 1
+  readonly property bool acBack: (Model.acState(block.history) || {}).back === true
   // A line needs two readings in a row.
   readonly property bool drawn: block.geometry.segments.some(segment => segment.length > 1)
   readonly property var latest: {

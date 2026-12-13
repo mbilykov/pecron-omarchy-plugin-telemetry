@@ -253,6 +253,8 @@
   "chart.onBattery": "On battery",
   "chart.acLost": "AC IN lost %1 · %2",
   "chart.acBack": "AC IN back %1 · %2",
+  "chart.acNoneSince": "No AC IN since readings resumed %1 · %2",
+  "chart.acOnSince": "AC IN on since readings resumed %1 · %2",
   "chart.waiting": "The chart fills in with each reading.",
 
   "stats.period.today.label": "Today",

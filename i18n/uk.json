@@ -251,6 +251,8 @@
   "chart.onBattery": "Від батареї",
   "chart.acLost": "AC IN зник %1 · %2",
   "chart.acBack": "AC IN повернувся %1 · %2",
+  "chart.acNoneSince": "AC IN немає з відновлення даних %1 · %2",
+  "chart.acOnSince": "AC IN є з відновлення даних %1 · %2",
   "chart.waiting": "Графік наповнюється з кожним зчитуванням.",
 
   "stats.period.today.label": "Сьогодні",

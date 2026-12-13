@@ -242,6 +242,8 @@
   "chart.onBattery": "バッテリー稼働",
   "chart.acLost": "AC 入力 喪失 %1 · %2",
   "chart.acBack": "AC 入力 復帰 %1 · %2",
+  "chart.acNoneSince": "読み取り再開以降 AC 入力なし %1 · %2",
+  "chart.acOnSince": "読み取り再開以降 AC 入力あり %1 · %2",
   "chart.waiting": "読み取りごとにグラフが埋まります。",
 
   "stats.period.today.label": "今日",

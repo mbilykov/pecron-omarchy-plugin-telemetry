@@ -339,6 +339,17 @@ test("AC input marks and the line under the chart", () => {
   assert.equal(Model.acStatus(S, { ac_last: [end - 90000, 0] }, now).startsWith("AC IN lost 25h ago · Mon "), true)
   assert.equal(Model.acStatus(S, { ac_last: null }, now), "")
   assert.equal(Model.acStatus(S, null, now), "")
+  // Readings came again after a gap: only what they showed from then.
+  const resumed = end - 7200
+  const since = Model.clockAt(resumed * 1000)
+  assert.equal(Model.acStatus(S, { ac_last: [end - 60000, 0], ac_resumed: resumed, ac_in: false }, now),
+    `No AC IN since readings resumed 2h ago · ${since}`)
+  assert.equal(Model.acStatus(S, { ac_last: [end - 60000, 0], ac_resumed: resumed, ac_in: true }, now),
+    `AC IN on since readings resumed 2h ago · ${since}`)
+  assert.equal(Model.acState({ ac_last: null, ac_resumed: resumed, ac_in: true }).back, true)
+  assert.equal(Model.acStatus(S, { ac_last: [end - 60000, 0], ac_resumed: resumed, ac_in: null }, now), "")
+  // An event after the gap is told as before.
+  assert.equal(Model.acStatus(S, { ac_last: [at, 0], ac_resumed: resumed, ac_in: false }, now), `AC IN lost 3m ago · ${clock}`)
 })
 
 test("the week's days as bars, scaled to the busiest flow", () => {

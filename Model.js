@@ -1037,14 +1037,30 @@ function chartPower(shown, x, gap, height) {
   return { into: area(3, 1), out: area(4, -1), peak: peak, peakIn: peakIn, peakOut: peakOut }
 }
 
-// The latest AC input event as a line under the chart: "AC IN lost 3m ago
-// · 20:08", the weekday too past a day. Empty when none was recorded.
+// What the line under the chart tells of AC input: the latest event, or,
+// when readings stopped and came again since, only what they showed from
+// then, as whatever happened in between is unknown. {at: ms, back, resumed},
+// or null when there is nothing to tell.
+function acState(history) {
+  if (!history) return null
+  var last = history.ac_last, resumed = history.ac_resumed
+  if (isNumber(resumed) && (!last || last[0] < resumed)) {
+    if (history.ac_in !== true && history.ac_in !== false) return null
+    return { at: resumed * 1000, back: history.ac_in, resumed: true }
+  }
+  return last ? { at: last[0] * 1000, back: last[1] === 1, resumed: false } : null
+}
+
+// The AC line under the chart: "AC IN lost 3m ago · 20:08", the weekday too
+// past a day; after a gap in the readings, "No AC IN since readings resumed
+// 2h ago · 14:02". Empty when there is nothing to tell.
 function acStatus(S, history, now) {
-  var last = history && history.ac_last
-  if (!last) return ""
-  var at = last[0] * 1000
+  var state = acState(history)
+  if (!state) return ""
+  var at = state.at
   var when = now - at >= 86400000 ? Qt.locale(S.locale).dayName(new Date(at).getDay(), 1) + " " + clockAt(at) : clockAt(at)
-  return S.t(last[1] === 1 ? "chart.acBack" : "chart.acLost", shortAge(S, at, now), when)
+  var key = state.resumed ? (state.back ? "chart.acOnSince" : "chart.acNoneSince") : (state.back ? "chart.acBack" : "chart.acLost")
+  return S.t(key, shortAge(S, at, now), when)
 }
 
 // The folded chart line: "88% · empty ≈ 14:36".

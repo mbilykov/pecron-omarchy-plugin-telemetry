@@ -180,6 +180,15 @@ def chart_points(state, span):
     return points, step + MAX_GAP
 
 
+def last_resumed(points):
+    """When readings last came again after a gap, from the minutes' points;
+    None when they show none. For a record from before "resumed" was kept."""
+    for before, after in zip(reversed(points[:-1]), reversed(points[1:])):
+        if after[0] - before[0] > MAX_GAP:
+            return round(after[0])
+    return None
+
+
 def record(state, reading, now):
     """Add a reading to the record. False when it adds nothing: no charge, or
     a reading already recorded, as the cloud relays the same one until the
@@ -194,6 +203,15 @@ def record(state, reading, now):
     # Back counts at once; lost only once it lasts, see AC_LOST_READINGS.
     ac = ac_present(reading)
     events = [e for e in state.get("ac_events", []) if e[0] > at - AC_EVENTS_SPAN]
+    if "resumed" not in state:
+        state["resumed"] = last_resumed(state.get("minutes", []))
+    if last is not None and at - last["t"] > MAX_GAP:
+        # No readings for a while, the station or the computer off: whether
+        # AC input came or went meanwhile is unknown, so this reading starts
+        # afresh, as the first did, and makes no event.
+        state["resumed"] = round(at)
+        state.pop("ac", None)
+        state.pop("ac_missing", None)
     if ac is True:
         if state.get("ac") is False:
             events.append([round(at), 1])
@@ -261,13 +279,14 @@ def history_view(state, span=DEFAULT_CHART_SPAN):
     """What the panel shows from the record: {"chart": points, "chart_span":
     seconds, "chart_gap": seconds, "ac_events": [[t, 1 if back], ...] over
     the span, "ac_last": the latest of the week, "ac_in": whether AC input is
-    there now, "since": when the record began,
+    there now, "ac_resumed": when readings last came again after a gap, and
+    with them what is known of AC input, "since": when the record began,
     "periods": {"today", "week", "tracked"}}, each period {"energy": {flow:
     Wh}, "battery_s", "spells"}. See chart_points for the points."""
     seconds = CHART_SPANS.get(span, CHART_SPANS[DEFAULT_CHART_SPAN])[0]
     if "since" not in state:
         return {"chart": [], "chart_span": seconds, "chart_gap": MAX_GAP, "since": None, "periods": {},
-                "days": [], "ac_events": [], "ac_last": None, "ac_in": None}
+                "days": [], "ac_events": [], "ac_last": None, "ac_in": None, "ac_resumed": None}
     points, gap = chart_points(state, span)
     days = state.get("days", {})
     reference = state["last"]["t"]
@@ -281,6 +300,7 @@ def history_view(state, span=DEFAULT_CHART_SPAN):
         "ac_events": [e for e in events if e[0] > reference - seconds],
         "ac_last": events[-1] if events else None,
         "ac_in": state.get("ac"),
+        "ac_resumed": state.get("resumed"),
         "chart_span": seconds,
         "chart_gap": gap,
         "since": since["at"],
