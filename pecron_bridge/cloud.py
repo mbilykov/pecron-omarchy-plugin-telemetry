@@ -1,14 +1,16 @@
 """The station through the Pecron cloud, kept under its daily request limit."""
 
+import errno
 import json
 import os
+import socket
 import time
 import urllib.error
 import urllib.request
 
 from .common import vendored
 from .errors import CloudError, StoreError
-from .store import device_id, saved_store
+from .store import device_id, helper, saved_store
 
 # The cloud allows about 1280 requests per account a day; one every 75 s stays
 # under that even with the panel open all day. Between requests the last
@@ -41,6 +43,27 @@ CLOUD_WRITE_ATTEMPTS = 2
 # each confirming read is a request of its own.
 CLOUD_CONFIRM_DELAY = 5.0
 CLOUD_CONFIRM_ATTEMPTS = 3
+# Errors that say this computer has no way out, rather than that the cloud
+# failed: a second try a few seconds later fails the same.
+NO_NETWORK_ERRNOS = (errno.ENETUNREACH, errno.ENETDOWN, errno.EHOSTUNREACH)
+
+
+def no_network(error):
+    """Whether a failed request found no network at all: the name not
+    resolved, or no route out."""
+    reason = getattr(error, "reason", error)
+    return isinstance(reason, socket.gaierror) or getattr(reason, "errno", None) in NO_NETWORK_ERRNOS
+
+
+def has_internet_route():
+    """Whether this computer has a default route, the way to the cloud. With
+    none, as when the router is off, the cloud is not worth trying. Asks the
+    kernel only; True when it can't tell."""
+    try:
+        code, out = helper(["ip", "-j", "route", "show", "default"])
+        return code != 0 or bool(json.loads(out or "[]"))
+    except (StoreError, ValueError):
+        return True
 
 
 def cloud_cache_path():
@@ -86,6 +109,8 @@ class CloudTransport:
         self.device = device
         self.controls = device["tsl_cache"]
         self.last_error = ""
+        # The last request failed for want of any network: not worth another.
+        self.no_network = False
         # When the latest reading was sent by the station, in Unix seconds.
         self.read_at = None
         # Set to skip the cache, for confirming a switch.
@@ -131,6 +156,7 @@ class CloudTransport:
         except RuntimeError as error:
             raise CloudError(f"cloud sign-in failed: {error}") from error
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            self.no_network = no_network(error)
             raise CloudError("cloud unreachable") from error
         self._session = {"token": fresh["token"], "expires_at": fresh.get("expires_at", 0)}
         self.store().put(owner, "cloud_token", json.dumps(self._session))
@@ -156,6 +182,7 @@ class CloudTransport:
                     continue
                 raise CloudError(f"cloud answered HTTP {error.code}") from error
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                self.no_network = no_network(error)
                 raise CloudError("cloud unreachable") from error
             except ValueError as error:
                 raise CloudError("cloud sent an unreadable answer") from error
@@ -232,6 +259,7 @@ class CloudTransport:
     def read_status(self):
         self.read_at = None
         self.last_error = ""
+        self.no_network = False
         now = time.time()
         cache = self.load_cache()
         try:
@@ -275,6 +303,7 @@ class CloudTransport:
         takes a list."""
         pk, dk = self.device["product_key"], self.device["device_key"]
         data = [{code: bool(value) if dtype.upper() == "BOOL" else int(value)} for code, _, value, dtype in items]
+        self.no_network = False
         try:
             self.request("/v2/binding/enduserapi/batchControlDevice", {
                 "data": json.dumps(data),

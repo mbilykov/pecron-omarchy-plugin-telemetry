@@ -799,3 +799,47 @@ def test_an_asleep_station_reaches_the_widget_as_asleep(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {
         "ok": False, "error": "station unreachable (bluetooth: asleep)", "asleep": True,
     }
+
+
+def test_no_network_is_told_from_a_failing_cloud():
+    import errno
+    import socket
+    import urllib.error
+    assert cloud.no_network(urllib.error.URLError(socket.gaierror(-3, "Temporary failure in name resolution")))
+    assert cloud.no_network(urllib.error.URLError(OSError(errno.ENETUNREACH, "Network is unreachable")))
+    assert not cloud.no_network(urllib.error.URLError(TimeoutError("timed out")))
+    assert not cloud.no_network(urllib.error.URLError(ConnectionRefusedError(errno.ECONNREFUSED, "refused")))
+
+
+@pytest.mark.parametrize(("code", "out", "route"), [
+    (0, '[{"dst":"default","gateway":"192.168.0.1","dev":"wlo1"}]', True),
+    (0, "[]", False),
+    (0, "", False),
+    # Can't tell: the cloud is tried, as before.
+    (1, "", True),
+])
+def test_has_internet_route(monkeypatch, code, out, route):
+    monkeypatch.setattr(cloud, "helper", lambda argv: (code, out))
+    assert cloud.has_internet_route() is route
+
+
+class Offline(SilentAfterWrite):
+    """The cloud with no network: each read fails at once, and says why."""
+
+    reads = 0
+
+    def read_status(self):
+        self.reads += 1
+        self.no_network = True
+        self.last_error = "cloud unreachable"
+        return {}
+
+
+def test_the_cloud_with_no_network_is_tried_once(monkeypatch):
+    station = make_station(product_tsl(F3000LFP)[0])
+    link = Offline()
+    station.transports = [("cloud", link)]
+    sleeps = []
+    monkeypatch.setattr(station_module.time, "sleep", sleeps.append)
+    assert station.read() is None
+    assert (link.reads, sleeps) == (1, [])

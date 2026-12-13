@@ -289,6 +289,7 @@ the plugin folder.
 | `no Secret Service keyring` / `not available` | The saved store can't be reached | Start gnome-keyring, or install the one named in `secret_store` |
 | `missing Python module` | Dependency not installed | Install the packages from step 1 |
 | `bluetooth: asleep, sending no readings until an output is turned on` (`"asleep": true`) | With AC and DC off and no session for a minute or so, the station sleeps: it takes a Bluetooth login and commands, but sends no readings. Seen on an F3000LFP | The panel says Station asleep and keeps the outputs usable: turn AC or DC on there (`./pecron-bridge set ac on`) or at the station to wake it |
+| `cloud: no internet connection` | This computer has no default route, as when the router is off: the cloud is not tried | Wait for the network, or use Wi-Fi or Bluetooth meanwhile |
 | `cloud: station offline` | The cloud has not heard from the station either | The station is off or has lost its Wi-Fi |
 | `cloud: daily cloud request limit reached` | The account's requests for the day are spent | The cloud is tried again after an hour; use Wi-Fi or Bluetooth meanwhile |
 | `cloud: cloud sign-in failed` | The saved password no longer works | Turn Use the Pecron cloud off and on under the cog, and sign in again |

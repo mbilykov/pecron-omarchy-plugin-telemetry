@@ -10,6 +10,7 @@ from .cloud import (
     CLOUD_CONFIRM_DELAY,
     CLOUD_WRITE_ATTEMPTS,
     CloudTransport,
+    has_internet_route,
 )
 from .common import rounded, vendored
 from .config import (
@@ -127,7 +128,11 @@ class Station:
                 device["ble_address"], device.get("ble_address_type"), auth_key, self.controls,
                 marker=self.marker,
             )))
-        if "cloud" in wanted and config_path and device.get("cloud") and device.get("product_key"):
+        signed_in = config_path and device.get("cloud") and device.get("product_key")
+        if "cloud" in wanted and signed_in and not has_internet_route():
+            self.skipped = "; ".join(filter(None, [self.skipped, "cloud: no internet connection"]))
+            self.note("cloud left out: no internet connection")
+        elif "cloud" in wanted and signed_in:
             self.transports.append(("cloud", CloudTransport(config_path, device)))
         elif mode == "cloud" and not modes:
             self.skipped = "cloud: not signed in to the cloud"
@@ -155,6 +160,8 @@ class Station:
             attempt = 0
             while attempt < tries:
                 if attempt:
+                    if getattr(transport, "no_network", False):
+                        break  # No way out: another try fails the same.
                     time.sleep(BLE_RETRY_DELAY if name == "bluetooth" else RETRY_DELAY)
                 attempt += 1
                 if not transport.connect():
@@ -234,6 +241,8 @@ class Station:
             connected = False
             for attempt in range(self.attempts_for(name, WRITE_ATTEMPTS)):
                 if attempt:
+                    if getattr(transport, "no_network", False):
+                        break  # No way out: another try fails the same.
                     time.sleep(RETRY_DELAY)
                 if not transport.connect():
                     self.note(f"{name}: not connected for the write: {getattr(transport, 'last_error', '') or '?'}")
