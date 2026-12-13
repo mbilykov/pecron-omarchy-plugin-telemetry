@@ -5,14 +5,18 @@ import "../Model.js" as Model
 
 // The week's days in the stats block, oldest first: energy in and out of
 // each as two bars, to the week's biggest flow, and a line under them with
-// the totals of the day pointed at, today's otherwise. A day with no
+// the totals of the day pointed at, today's otherwise. Behind the out bar, a
+// faint one as tall as the charge drawn from the pack, which outgrows it
+// where loads too small for the station to count ran. A day with no
 // reading has no bars, only a dot on the base line.
 Column {
   id: bars
   required property Theme theme
   required property var history
+  // The station's rated capacity, for the charge drawn from the pack in Wh.
+  property var capacityWh: null
 
-  readonly property var days: Model.dayBars(bars.theme.strings, bars.history)
+  readonly property var days: Model.dayBars(bars.theme.strings, bars.history, bars.capacityWh)
   // The day pointed at, -1 for none: then today's.
   property int pointed: -1
   readonly property var shown: bars.days.length
@@ -59,6 +63,16 @@ Column {
           anchors.bottom: parent.bottom
           color: bars.inColor
           opacity: day.active ? 1 : 0.7
+        }
+
+        // Drawn from the pack: faint, behind the counted out bar.
+        Rectangle {
+          x: day.width / 2 + 1
+          width: plot.bar
+          height: day.modelData.drain > 0 ? Math.max(1, Math.round(day.modelData.drainShare * (plot.height - 2))) : 0
+          anchors.bottom: parent.bottom
+          color: bars.outColor
+          opacity: day.active ? 0.4 : 0.25
         }
 
         Rectangle {

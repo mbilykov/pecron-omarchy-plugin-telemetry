@@ -845,7 +845,7 @@ function batteryTime(S, period) {
 // The week's days as bars, oldest first: { date (ms, local midnight), label
 // (short weekday), today, recorded, in, out (Wh or null), inShare, outShare
 // (0..1 of the week's biggest flow) }. Empty from a bridge that keeps none.
-function dayBars(S, history) {
+function dayBars(S, history, capacityWh) {
   var days = history && history.days
   if (!days || !days.length) return []
   var bars = days.map(function(day, index) {
@@ -858,24 +858,33 @@ function dayBars(S, history) {
       recorded: !!day.energy,
       in: energyIn(day.energy),
       out: energyOut(day.energy),
+      // Drawn from the pack, from the fall of its charge: an estimate, as
+      // the station reads loads below about 20 W as 0 W and counts none.
+      drain: day.energy && isNumber(day.drained) && isNumber(capacityWh)
+        ? Math.round(day.drained * capacityWh / 100) : null,
       battery_s: day.battery_s,
       spells: day.spells
     }
   })
-  var peak = bars.reduce(function(top, bar) { return Math.max(top, bar.in || 0, bar.out || 0) }, 0)
+  var peak = bars.reduce(function(top, bar) { return Math.max(top, bar.in || 0, bar.out || 0, bar.drain || 0) }, 0)
   bars.forEach(function(bar) {
     bar.inShare = peak > 0 ? (bar.in || 0) / peak : 0
     bar.outShare = peak > 0 ? (bar.out || 0) / peak : 0
+    bar.drainShare = peak > 0 ? (bar.drain || 0) / peak : 0
   })
   return bars
 }
 
 // The line under the bars, for the day pointed at: "Wed 10 Dec · in 1.2 kWh
-// · out 340 Wh · on battery 2h10m, 3 times".
+// · out 340 Wh · from the pack ≈ 180 Wh · on battery 2h10m, 3 times", the
+// pack's part where the station's capacity is known.
 function dayLine(S, bar) {
   if (!bar) return ""
   var when = bar.today ? S.t("stats.period.today.label") : Qt.locale(S.locale).toString(new Date(bar.date), "ddd d MMM")
   if (!bar.recorded) return S.t("stats.day.none", when)
+  if (isNumber(bar.drain))
+    return S.t("stats.day.lineDrain", when, energyAmount(S, bar.in), energyAmount(S, bar.out),
+      energyAmount(S, bar.drain), batteryTime(S, bar))
   return S.t("stats.day.line", when, energyAmount(S, bar.in), energyAmount(S, bar.out), batteryTime(S, bar))
 }
 

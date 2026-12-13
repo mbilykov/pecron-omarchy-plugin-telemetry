@@ -218,7 +218,11 @@ above 0 W, or the outlets run in bypass; it counts as lost once two readings
 energy in and out, net, time on battery and full charges for today, the
 last 7 days or all the widget has tracked, and the station's own counters
 (all time and this session, with rough lifetime losses). The 7 days have a
-bar per day, in and out; point at one for its totals. The station keeps
+bar per day, in and out; point at one for its totals. The station reads
+loads below about 20 W as 0 W and leaves them out of its counters, so a
+faint bar behind out shows the charge drawn from the pack that day, from the
+fall of its charge (the line under the bars says "from the pack ≈"), an
+estimate from the rated capacity. The station keeps
 no history, so the bridge keeps its own on every reading, in
 `~/.local/state/pecron/history.json`: every reading of the last hour, a
 point a minute for the last day, and energy and time on battery for the last

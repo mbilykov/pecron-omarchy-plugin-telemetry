@@ -27,6 +27,10 @@ MAX_GAP = 330
 SPELL_MERGE = 300
 # Days kept, today included: enough for the week.
 DAYS_KEPT = 7
+# Charge drawn from the pack counts every fall of the charge; a rise resets
+# the reference only once it is this many points or more, so a charge that
+# flickers between two values is not counted again on each fall.
+DRAIN_RISE = 2
 # AC input coming and going is kept this long.
 AC_EVENTS_SPAN = DAYS_KEPT * 86400
 # AC input counts as lost once this many readings in a row, this many
@@ -118,6 +122,9 @@ def day_period(day):
         "energy": counters_between(day.get("base"), day.get("last")),
         "battery_s": round(day.get("battery_s", 0)),
         "spells": day.get("spells", 0),
+        # Points of charge drawn from the pack, None on a day from before
+        # they were counted; see record().
+        "drained": day.get("drained"),
     }
 
 
@@ -189,6 +196,36 @@ def last_resumed(points):
     return None
 
 
+def fall_of(points, reference=None):
+    """Points of charge drawn, by day, over [t, soc, ...] points in order,
+    and the reference after them; see record()."""
+    drained = {}
+    for point in points:
+        at, soc = point[0], point[1]
+        if soc is None:
+            continue
+        if reference is None or soc >= reference + DRAIN_RISE:
+            reference = soc
+        elif soc < reference:
+            day = day_of(at)
+            drained[day] = drained.get(day, 0) + reference - soc
+            reference = soc
+    return drained, reference
+
+
+def backfill_drained(state):
+    """The charge drawn on the days the minutes' points cover whole, for a
+    record from before it was counted. The minutes reach back a day, so
+    today at most."""
+    minutes = state.get("minutes", [])
+    drained, reference = fall_of(minutes)
+    first = day_of(minutes[0][0]) if minutes else None
+    for day, points in drained.items():
+        if first is not None and day > first and day in state.get("days", {}):
+            state["days"][day].setdefault("drained", points)
+    state["soc_ref"] = reference
+
+
 def record(state, reading, now):
     """Add a reading to the record. False when it adds nothing: no charge, or
     a reading already recorded, as the cloud relays the same one until the
@@ -239,6 +276,13 @@ def record(state, reading, now):
         state["since"] = {"at": round(at), "totals": totals}
     elif totals and not state["since"].get("totals"):
         state["since"]["totals"] = totals
+    # The charge drawn from the pack, in points of charge, by the day it
+    # fell on: what the station's counters miss, as it reads loads below
+    # about 20 W as 0 W. A fall across a gap, the computer off, counts too.
+    if "soc_ref" not in state:
+        backfill_drained(state)
+    drained, state["soc_ref"] = fall_of([[at, soc]], state["soc_ref"])
+    today["drained"] = today.get("drained", 0) + sum(drained.values())
     if battery:
         gap = at - last["t"] if last else None
         if last and last["battery"] and gap <= MAX_GAP:

@@ -276,6 +276,7 @@
   "stats.losses": "Losses",
   "stats.summaryToday": "In %1 · out %2, today",
   "stats.day.line": "%1: in %2 · out %3 · on battery %4",
+  "stats.day.lineDrain": "%1: in %2 · out %3 · from the pack ≈ %4 · on battery %5",
   "stats.day.none": "%1: no readings",
 
   "prefs.layout": "LAYOUT",

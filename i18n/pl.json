@@ -265,6 +265,7 @@
   "stats.losses": "Straty",
   "stats.summaryToday": "Wejście %1 · wyjście %2, dziś",
   "stats.day.line": "%1: wejście %2 · wyjście %3 · na baterii %4",
+  "stats.day.lineDrain": "%1: wejście %2 · wyjście %3 · z baterii ≈ %4 · na baterii %5",
   "stats.day.none": "%1: brak odczytów",
 
   "prefs.layout": "UKŁAD",

@@ -54,6 +54,7 @@ def test_the_first_reading_starts_the_record(record):
         "energy": {"ac_in": 0, "pv_in": 0, "ac_out": 0, "dc_out": 0},
         "battery_s": 0,
         "spells": 1,
+        "drained": 0,
     }
 
 
@@ -145,6 +146,7 @@ def test_charging_and_the_idle_drain_are_not_on_battery(record):
         "energy": {"ac_in": 0, "pv_in": 0, "ac_out": 0, "dc_out": 0},
         "battery_s": 0,
         "spells": 0,
+        "drained": 0,
     }
     assert [point[2] for point in result["chart"]] == [0, 0]
 
@@ -397,3 +399,51 @@ def test_a_load_past_the_sun_or_the_grid_is_on_battery(record):
     result = record(NOON + 60, current=-20.0, ac_in_w=500, ac_in_connected=True)
     assert [p[2] for p in result["chart"]] == [1, 1, 1]
     assert result["periods"]["today"]["battery_s"] == 60
+
+
+def test_the_charge_drawn_from_the_pack_counts_each_fall(record):
+    record(NOON, soc=98)
+    record(NOON + 60, soc=97)
+    # A flicker back up one point is no new start.
+    record(NOON + 120, soc=98)
+    record(NOON + 180, soc=97)
+    result = record(NOON + 240, soc=95)
+    assert result["periods"]["today"]["drained"] == 3
+    # Charging two points or more starts again from there.
+    record(NOON + 300, soc=97)
+    result = record(NOON + 360, soc=96)
+    assert result["periods"]["today"]["drained"] == 4
+    assert result["days"][-1]["drained"] == 4
+
+
+def test_a_fall_across_a_gap_counts_on_the_day_it_is_seen(record):
+    day = 86400
+    record(NOON - day, soc=98)
+    # The computer off overnight: the pack fell 6 points meanwhile.
+    result = record(NOON, soc=92)
+    assert [d["drained"] for d in result["days"][-2:]] == [0, 6]
+
+
+def test_a_record_from_before_finds_todays_fall_in_its_minutes(record):
+    midnight = local(2026, 12, 10, 0, 0)
+    record(midnight - 3600, soc=98)
+    state = json.loads(record.path.read_text())
+    # The minutes from an hour before midnight to noon, the charge falling
+    # 98 to 92; and no reference yet, as before the update.
+    state["minutes"] = [[midnight - 3600 + k * 3600, 98 - k // 2, 1, 0, 0, 1] for k in range(14)]
+    state["last"]["t"] = midnight + 12 * 3600
+    state["days"]["2026-12-10"] = {}
+    del state["soc_ref"]
+    record.path.write_text(json.dumps(state))
+    result = record(NOON + 60, soc=92)
+    # 98 at 23:00 and 0:00, then down to 92 by noon: 6 points today.
+    assert result["days"][-1]["drained"] == 6
+
+
+def test_a_day_from_before_the_drain_was_counted_has_none(record):
+    record(NOON - 86400, soc=98)
+    state = json.loads(record.path.read_text())
+    del state["days"][history.day_of(NOON - 86400)]["drained"]
+    record.path.write_text(json.dumps(state))
+    result = record(NOON, soc=97)
+    assert [d["drained"] for d in result["days"][-2:]] == [None, 1]

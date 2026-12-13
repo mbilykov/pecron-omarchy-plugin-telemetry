@@ -64,6 +64,7 @@ Box {
     width: block.innerWidth
     theme: block.theme
     history: block.history
+    capacityWh: block.station.telemetry.capacity_wh
     opacity: block.station.online ? 1 : 0.5
   }
 

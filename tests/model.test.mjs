@@ -402,3 +402,22 @@ test("the asleep banner is in every catalog", () => {
     assert.ok(strings["notice.asleepText"], code)
   }
 })
+
+test("the charge drawn from the pack, behind the out bar and in the day's line", () => {
+  const history = {
+    days: [
+      { date: "2026-12-12", energy: { ac_in: 420, pv_in: 0, ac_out: 0, dc_out: 0 }, battery_s: 8067, spells: 2, drained: 2 },
+      { date: "2026-12-13", energy: { ac_in: 0, pv_in: 0, ac_out: 0, dc_out: 0 }, battery_s: 28883, spells: 4, drained: 6 },
+      // From before the bridge counted it.
+      { date: "2026-12-14", energy: { ac_in: 0, pv_in: 0, ac_out: 0, dc_out: 0 }, battery_s: 0, spells: 0 },
+    ]
+  }
+  const bars = Model.dayBars(S, history, 3072)
+  assert.deepEqual(bars.map(b => b.drain), [61, 184, null])
+  // The biggest of in, out and drawn sets the scale.
+  assert.deepEqual(bars.map(b => [b.inShare, b.drainShare]), [[420 / 420, 61 / 420], [0, 184 / 420], [0, 0]])
+  assert.equal(Model.dayLine(S, bars[1]), "Mon 8 Dec: in 0 Wh · out 0 Wh · from the pack ≈ 184 Wh · on battery 8h1m, 4 times")
+  assert.equal(Model.dayLine(S, bars[2]).includes("from the pack"), false)
+  // No capacity, no estimate.
+  assert.deepEqual(Model.dayBars(S, history, null).map(b => b.drain), [null, null, null])
+})
