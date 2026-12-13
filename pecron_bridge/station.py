@@ -88,6 +88,9 @@ class Station:
 
         self.device = device
         self.auth_key = auth_key
+        self.started = time.monotonic()
+        self.trace = []
+        self.unanswered = None
         self.name = device.get("name") or device.get("device_key") or "Pecron"
         self.controls = device["tsl_cache"]
         # The settings the panel may change on this station; see station_settings.
@@ -211,7 +214,9 @@ class Station:
 
         Returns (name, transport) for change() to confirm on that same
         transport: Wi-Fi or Bluetooth still connected, or the cloud. Otherwise
-        None."""
+        None, with self.unanswered naming the transport that took the
+        command and then went silent, if one did."""
+        self.unanswered = None
         items = []
         for code, value in changes.items():
             control = self.controls.get(code)
@@ -230,6 +235,7 @@ class Station:
                 try:
                     # Repeating a write on the same transport is harmless.
                     if transport.send_controls(items):
+                        self.note(f"sent over {name}")
                         # Kept open to confirm on: a fresh session would have
                         # to wait out the station's limit on new ones.
                         held = name in ("wifi", "bluetooth")
@@ -237,6 +243,14 @@ class Station:
                 finally:
                     if not held:
                         transport.disconnect()
+                if getattr(transport, "unanswered", False):
+                    # Sent, then nothing back: the link died with it, and the
+                    # command may well have landed. Sending again would only
+                    # wait on the dead link; the other transports confirm.
+                    self.note(f"sent over {name}, no answer")
+                    self.unanswered = name
+                    return None
+                self.note(f"not sent over {name}")
             if name == "cloud":
                 # The cloud always "connects"; a send it never took is not sent.
                 raise BridgeError(f"command not sent: {transport.last_error or 'the cloud refused it'}")
@@ -303,7 +317,7 @@ class Station:
         what names each change for an error, such as "ECO on"."""
         sent = self.write(changes)
         reading = None
-        silent = None
+        silent = self.unanswered
 
         def done(reading):
             return reading is not None and not missing(reading)
@@ -326,6 +340,7 @@ class Station:
                     kv = held.read_status()
                     if not kv and reading is None:
                         # Silent since the write: try the other transports.
+                        self.note(f"{name} silent after the write")
                         silent = name
                         break
                     reading = self.reading(kv, name) or reading
@@ -335,14 +350,23 @@ class Station:
                 held.disconnect()
             if silent is None:
                 return self.unconfirmed(changes, missing, what, reading)
-            if not any(other != silent for other, _ in self.transports):
-                return self.unconfirmed(changes, missing, what, reading)
-        for _ in range(CONFIRM_ATTEMPTS):
-            time.sleep(RETRY_DELAY)
+        if silent is not None and not any(other != silent for other, _ in self.transports):
+            return self.unconfirmed(changes, missing, what, reading)
+        for attempt in range(CONFIRM_ATTEMPTS):
+            # The spacing is for new sessions on the link the write went
+            # over; after a silent one, another link goes at once.
+            if attempt or silent is None:
+                time.sleep(RETRY_DELAY)
             reading = self.read(attempts=1, skip=silent) or reading
+            self.note(f"confirming read: {reading['transport'] if reading else 'nothing'}")
             if done(reading):
                 return {"ok": True, "name": self.name, **reading}
         return self.unconfirmed(changes, missing, what, reading)
+
+    def note(self, step):
+        """A step of the latest write, with the seconds since the Station
+        was made, for `pecron-bridge set` to keep; see SWITCH_TRACE."""
+        self.trace.append([round(time.monotonic() - self.started, 1), step])
 
     def unconfirmed(self, changes, missing, what, reading):
         """A failed change, naming each part not confirmed in "failed". With

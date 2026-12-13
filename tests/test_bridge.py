@@ -580,3 +580,47 @@ def test_a_silent_wifi_with_nothing_else_gives_up_at_once(monkeypatch):
     result = station.apply(["ac"], False)
     assert (result["ok"], result["sent"]) == (False, True)
     assert reads == []
+
+
+class UnansweredWrite(SilentAfterWrite):
+    """A Wi-Fi link that dies with the write: sent, and not a packet back."""
+
+    def __init__(self):
+        self.sends = 0
+
+    def send_controls(self, items):
+        self.sends += 1
+        self.unanswered = True
+        return False
+
+
+def test_a_write_with_no_answer_is_not_sent_again_and_confirms_elsewhere(monkeypatch):
+    controls, _ = product_tsl(F3000LFP)
+    station = make_station(controls)
+    link = UnansweredWrite()
+    station.transports = [("wifi", link), ("bluetooth", ReadsAfterTheSwitch())]
+    sleeps = []
+    monkeypatch.setattr(station_module.time, "sleep", sleeps.append)
+    monkeypatch.setattr(station, "reading",
+                        lambda kv, name, read_at=None: {"ac_on": False, "transport": name} if kv else None)
+    result = station.apply(["ac"], False)
+    assert (result["ok"], result["transport"], link.sends) == (True, "bluetooth", 1)
+    # Bluetooth went at once, with no wait for new Wi-Fi sessions.
+    assert sleeps == []
+    assert [step for _, step in station.trace] == ["sent over wifi, no answer", "confirming read: bluetooth"]
+
+
+@pytest.mark.parametrize(("route", "state", "reached"), [
+    ({"dst": "192.168.0.200", "dev": "wlo1"}, "up", True),
+    # Wi-Fi that lost its access point: the route stays a while, the link not.
+    ({"dst": "192.168.0.200", "dev": "wlo1"}, "dormant", False),
+    ({"dst": "192.168.0.200", "dev": "wlo1"}, "down", False),
+    # A state the kernel leaves unknown, as some drivers do, still counts.
+    ({"dst": "192.168.0.200", "dev": "wlo1"}, "unknown", True),
+    ({"dst": "192.168.0.200", "dev": "wlo1"}, None, True),
+    ({"dst": "192.168.0.200", "dev": "wlo1", "gateway": "10.0.0.1"}, "up", False),
+])
+def test_on_station_network(monkeypatch, route, state, reached):
+    monkeypatch.setattr(wifi, "helper", lambda argv: (0, json.dumps([route])))
+    monkeypatch.setattr(wifi, "operstate", lambda interface: state)
+    assert wifi.on_station_network("192.168.0.200") is reached

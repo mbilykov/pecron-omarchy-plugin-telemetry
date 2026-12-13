@@ -68,6 +68,23 @@ def status(config_path, station):
     }
 
 
+def switch_trace_path():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(state, "pecron", "last-switch.json")
+
+
+def save_switch_trace(args, station):
+    """The steps of the latest `set` and their seconds, to tell afterwards
+    where a slow switch spent its time; overwritten by the next."""
+    trace = {"at": round(time.time()), "set": [*args.outputs, args.state], "steps": station.trace}
+    try:
+        os.makedirs(os.path.dirname(switch_trace_path()), exist_ok=True)
+        with open(switch_trace_path(), "w", encoding="utf-8") as handle:
+            json.dump(trace, handle)
+    except OSError:
+        pass  # Not worth failing a switch over.
+
+
 def run(args):
     config = os.path.abspath(os.path.expanduser(args.config))
     if args.command == "history":
@@ -98,7 +115,11 @@ def run(args):
     station = Station.from_config(config, args.grid)
     with session_lock():
         if args.command == "set":
-            result = station.apply(args.outputs, args.state == "on")
+            station.note("session lock taken")
+            try:
+                result = station.apply(args.outputs, args.state == "on")
+            finally:
+                save_switch_trace(args, station)
         elif args.command == "settings":
             result = station.settings(args.changes)
         else:
