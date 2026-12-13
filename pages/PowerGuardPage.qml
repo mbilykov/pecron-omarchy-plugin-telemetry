@@ -100,10 +100,13 @@ Column {
 
   Connections {
     target: page.station
-    function onSwitchFinished(ok) {
+    function onSwitchFinished(ok, sent) {
       if (!page.switchingOff) return
       page.switchingOff = false
-      if (ok) page.proceedRequested()
+      // Sent, then silence: most likely the outputs went off and took the
+      // station's link with them, as when they power the router. The
+      // computer is going down anyway, so the action goes ahead.
+      if (ok || sent) page.proceedRequested()
       else page.failed = true
     }
   }

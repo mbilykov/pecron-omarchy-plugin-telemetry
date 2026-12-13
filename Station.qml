@@ -152,7 +152,7 @@ Item {
     var result = applyResult(raw)
     station.errorText = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
     station.pendingOutput = ""
-    station.switchFinished(result.ok === true)
+    station.switchFinished(result.ok === true, result.sent === true)
   }
 
   // The answer of a successful `setup` connect step, which carries a reading.
@@ -330,8 +330,9 @@ Item {
   // once there is a station to read.
   onGridChanged: if (station.configured && station.updatedAt > 0) station.settingsChanged()
 
-  // Sent when a switch the panel asked for is done, ok or not.
-  signal switchFinished(bool ok)
+  // Sent when a switch the panel asked for is done, ok or not. sent: not
+  // confirmed, but sent, and nothing was heard from the station after it.
+  signal switchFinished(bool ok, bool sent)
 
   // This output is being switched, on its own or with the rest.
   function switching(output) {

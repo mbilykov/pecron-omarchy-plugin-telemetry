@@ -137,12 +137,14 @@ class Station:
             return min(attempts, CLOUD_WRITE_ATTEMPTS)
         return attempts
 
-    def read(self, attempts=READ_ATTEMPTS, cloud=None):
+    def read(self, attempts=READ_ATTEMPTS, cloud=None, skip=None):
         """Return a complete reading, or None when no transport got one.
         cloud=False tries only the station's own links, cloud=True only the
-        cloud; None tries all."""
+        cloud; None tries all. skip names a transport left out."""
         for name, transport in self.transports:
             if cloud is not None and (name == "cloud") != cloud:
+                continue
+            if name == skip:
                 continue
             tries = self.attempts_for(name, attempts)
             attempt = 0
@@ -295,9 +297,13 @@ class Station:
         """Write changes, {code: value}, then read until missing(reading),
         the codes not yet showing their new value, is empty: on the session
         or through the cloud the write went over, else with fresh sessions.
+        A session that goes silent after the write is left for fresh ones on
+        the other transports: switching AC off can cut the power to the
+        router, and Wi-Fi with it, while Bluetooth still reaches the station.
         what names each change for an error, such as "ECO on"."""
         sent = self.write(changes)
         reading = None
+        silent = None
 
         def done(reading):
             return reading is not None and not missing(reading)
@@ -317,25 +323,35 @@ class Station:
             try:
                 for _ in range(CONFIRM_ATTEMPTS):
                     time.sleep(SESSION_CONFIRM_DELAY.get(name, 1.0))
-                    reading = self.reading(held.read_status(), name) or reading
+                    kv = held.read_status()
+                    if not kv and reading is None:
+                        # Silent since the write: try the other transports.
+                        silent = name
+                        break
+                    reading = self.reading(kv, name) or reading
                     if done(reading):
                         return {"ok": True, "name": self.name, **reading}
             finally:
                 held.disconnect()
-            return self.unconfirmed(changes, missing, what, reading)
+            if silent is None:
+                return self.unconfirmed(changes, missing, what, reading)
+            if not any(other != silent for other, _ in self.transports):
+                return self.unconfirmed(changes, missing, what, reading)
         for _ in range(CONFIRM_ATTEMPTS):
             time.sleep(RETRY_DELAY)
-            reading = self.read(attempts=1) or reading
+            reading = self.read(attempts=1, skip=silent) or reading
             if done(reading):
                 return {"ok": True, "name": self.name, **reading}
         return self.unconfirmed(changes, missing, what, reading)
 
     def unconfirmed(self, changes, missing, what, reading):
-        """A failed change, naming each part not confirmed in "failed"."""
+        """A failed change, naming each part not confirmed in "failed". With
+        no reading after the write, "sent" says it went out all the same."""
         if reading is None:
-            # The write may well have landed; the station just stopped talking.
+            # The write may well have landed; the station just stopped talking,
+            # as when the switch cut the power to the router in between.
             names = ", ".join(what[c] for c in changes)
-            return {"ok": False, "error": f"{names}: sent but not confirmed", "failed": list(changes)}
+            return {"ok": False, "sent": True, "error": f"{names}: sent but not confirmed", "failed": list(changes)}
         failed = missing(reading)
         error = "did not switch: " + ", ".join(what[c] for c in failed)
         return {"ok": False, "error": error, "failed": failed, "name": self.name, **reading}

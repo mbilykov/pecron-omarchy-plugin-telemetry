@@ -17,6 +17,7 @@ from conftest import (
 )
 
 from pecron_bridge import bluetooth, cloud, errors, readings, tsl, wifi
+from pecron_bridge import station as station_module
 
 SETTING_TYPES = ("BOOL", "ENUM")
 POWER_KEYS = tuple(readings.POWER_FIELDS)
@@ -513,3 +514,69 @@ def test_other_temperatures_when_the_model_sends_them():
 def test_every_temperature_code_is_in_some_product():
     codes = {prop["code"] for product in PRODUCTS.values() for prop in product["properties"]}
     assert set(readings.TEMPERATURE_CODES.values()) <= codes
+
+
+class SilentAfterWrite:
+    """A Wi-Fi link that takes the write, then hears nothing more, as when
+    the AC output powers the router."""
+    last_error = ""
+
+    def connect(self):
+        return True
+
+    def disconnect(self):
+        pass
+
+    def send_controls(self, items):
+        return True
+
+    def read_status(self):
+        return {}
+
+
+def test_a_switch_sent_then_unheard_says_it_was_sent(monkeypatch):
+    controls, _ = product_tsl(F3000LFP)
+    station = make_station(controls)
+    station.transports = [("wifi", SilentAfterWrite())]
+    monkeypatch.setattr(station_module.time, "sleep", lambda _: None)
+    result = station.apply(["ac"], False)
+    assert (result["ok"], result["sent"]) == (False, True)
+    assert result["error"] == "AC off: sent but not confirmed"
+
+
+class ReadsAfterTheSwitch(SilentAfterWrite):
+    """Bluetooth, still reaching the station once Wi-Fi went down."""
+
+    def read_status(self):
+        return {"read": True}
+
+
+def silent_wifi_station(monkeypatch, *others):
+    controls, _ = product_tsl(F3000LFP)
+    station = make_station(controls)
+    wifi_link = SilentAfterWrite()
+    station.transports = [("wifi", wifi_link), *others]
+    monkeypatch.setattr(station_module.time, "sleep", lambda _: None)
+    reads = []
+
+    def reading(kv, name, read_at=None):
+        reads.append(name)
+        return {"ac_on": False, "dc_on": False, "transport": name} if kv else None
+
+    monkeypatch.setattr(station, "reading", reading)
+    return station, reads
+
+
+def test_a_switch_that_silences_wifi_is_confirmed_over_bluetooth(monkeypatch):
+    station, reads = silent_wifi_station(monkeypatch, ("bluetooth", ReadsAfterTheSwitch()))
+    result = station.apply(["ac"], False)
+    assert (result["ok"], result["transport"]) == (True, "bluetooth")
+    # The held Wi-Fi session gave nothing, and no fresh Wi-Fi one was tried.
+    assert reads == ["bluetooth"]
+
+
+def test_a_silent_wifi_with_nothing_else_gives_up_at_once(monkeypatch):
+    station, reads = silent_wifi_station(monkeypatch)
+    result = station.apply(["ac"], False)
+    assert (result["ok"], result["sent"]) == (False, True)
+    assert reads == []
