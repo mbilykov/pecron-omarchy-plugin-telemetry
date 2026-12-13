@@ -39,6 +39,17 @@ Column {
     notice: Model.errorNotice(notices.theme.strings, notices.station.errorText)
   }
 
+  // The station sleeps: it answers over Bluetooth but sends no readings
+  // until an output is turned on, which the outputs below can still do.
+  Banner {
+    visible: notices.station.asleep && !notices.station.online
+    width: notices.width
+    theme: notices.theme
+    level: "warning"
+    title: notices.theme.strings.t("notice.asleep")
+    text: notices.theme.strings.t("notice.asleepText")
+  }
+
   // The keyring holding the station's key is locked.
   Banner {
     visible: notices.station.storeIssue === "locked"

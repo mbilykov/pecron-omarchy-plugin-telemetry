@@ -16,6 +16,8 @@
 
   "notice.bridgeFailed": "Błąd mostka",
   "notice.unreachable": "Stacja nieosiągalna",
+  "notice.asleep": "Stacja śpi",
+  "notice.asleepText": "Z wyłączonymi wyjściami nie wysyła odczytów. Włącz AC lub DC, aby ją obudzić.",
   "notice.notSent": "Polecenie nie zostało wysłane.",
   "notice.notConfirmed": "Niepotwierdzone",
   "notice.notConfirmedText": "Wysłano %1, ale stacja tego nie potwierdziła.",

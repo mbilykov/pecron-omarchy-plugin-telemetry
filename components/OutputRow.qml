@@ -32,7 +32,7 @@ BorderSurface {
   readonly property bool idle: !station.switching(output) && !confirming
   // A live output wears a tint so it reads as on at a glance: green as the
   // bar shows charging, or cyan in bypass, where the grid feeds the outlets.
-  readonly property bool active: station.online && station.isOn(output) && idle
+  readonly property bool active: station.switchable && station.isOn(output) && idle
   readonly property color tint: bypass ? theme.passThrough : theme.positive
   readonly property bool showLoad: output === "ac" && station.isOn("ac") && idle && !bypass
     && Model.loadPercent(telemetry) !== null
@@ -43,7 +43,7 @@ BorderSurface {
     + Math.max(loadText.implicitHeight, confirmLine.implicitHeight, bypassLine.implicitHeight)
     + Style.space(20)
   radius: Style.cornerRadius
-  opacity: station.online ? 1 : 0.5
+  opacity: station.switchable ? 1 : 0.5
   color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12)
     : active ? Qt.rgba(tint.r, tint.g, tint.b, hot ? 0.16 : 0.09)
     : Style.controlFill(false, hot, fg, Commons.Color.accent)
@@ -77,7 +77,7 @@ BorderSurface {
       Text {
         anchors.baseline: rowLabel.baseline
         // Hidden in bypass, where the station measures no output power.
-        visible: row.station.online && row.station.isOn(row.output) && !row.station.switching(row.output)
+        visible: row.station.switchable && row.station.isOn(row.output) && !row.station.switching(row.output)
           && !row.bypass
         textFormat: Text.PlainText
         text: Model.watts(row.theme.strings, row.telemetry[row.output + "_out_w"])
@@ -89,7 +89,7 @@ BorderSurface {
 
       // Bypass gets its own badge, so it does not read as a plain detail.
       Rectangle {
-        visible: row.bypass && row.station.online
+        visible: row.bypass && row.station.switchable
         anchors.verticalCenter: rowLabel.verticalCenter
         width: badgeText.implicitWidth + Style.space(12)
         height: badgeText.implicitHeight + Style.space(4)
@@ -113,7 +113,7 @@ BorderSurface {
       Text {
         anchors.baseline: rowLabel.baseline
         textFormat: Text.PlainText
-        text: row.station.online ? row.station.outputDetail(row.output) : row.theme.strings.t("common.unavailable")
+        text: row.station.switchable ? row.station.outputDetail(row.output) : row.theme.strings.t("common.unavailable")
         color: row.fg
         opacity: 0.6
         font.family: row.theme.fontFamily

@@ -16,6 +16,8 @@
 
   "notice.bridgeFailed": "Bridge-Fehler",
   "notice.unreachable": "Station nicht erreichbar",
+  "notice.asleep": "Station schläft",
+  "notice.asleepText": "Mit ausgeschalteten Ausgängen sendet sie keine Messwerte. Schalten Sie AC oder DC ein, um sie zu wecken.",
   "notice.notSent": "Der Befehl wurde nicht gesendet.",
   "notice.notConfirmed": "Nicht bestätigt",
   "notice.notConfirmedText": "%1 gesendet, aber die Station hat es nicht bestätigt.",

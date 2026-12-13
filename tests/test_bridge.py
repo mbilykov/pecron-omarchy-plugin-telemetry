@@ -607,7 +607,12 @@ def test_a_write_with_no_answer_is_not_sent_again_and_confirms_elsewhere(monkeyp
     assert (result["ok"], result["transport"], link.sends) == (True, "bluetooth", 1)
     # Bluetooth went at once, with no wait for new Wi-Fi sessions.
     assert sleeps == []
-    assert [step for _, step in station.trace] == ["sent over wifi, no answer", "confirming read: bluetooth"]
+    assert [step for _, step in station.trace] == [
+        "sent over wifi, no answer",
+        "bluetooth: connected",
+        "bluetooth: reading, 1 fields",
+        "confirming read: bluetooth",
+    ]
 
 
 @pytest.mark.parametrize(("route", "state", "reached"), [
@@ -647,3 +652,150 @@ def test_a_bluetooth_reading_waits_for_its_marker(monkeypatch):
     # after the marker, the tail.
     assert waits[1] > bluetooth.BLE_TAIL
     assert waits[2] <= bluetooth.BLE_TAIL
+
+
+def test_a_run_goes_to_the_log(tmp_path, monkeypatch):
+    from pecron_bridge import cli
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "LOG_KEEP", 2)
+    station = make_station(product_tsl(F3000LFP)[0])
+    station.note("wifi: connected")
+    args = type("Args", (), {"command": "set", "outputs": ["ac"], "state": "off"})()
+    for _ in range(3):
+        cli.log_run(args, station, {"ok": True, "transport": "wifi"}, None)
+    cli.log_run(args, station, None, "station unreachable")
+    lines = [json.loads(line) for line in (tmp_path / "pecron" / "bridge.log").read_text().splitlines()]
+    # Trimmed to the last LOG_KEEP once past a fifth more.
+    assert len(lines) == 2
+    assert lines[-1]["run"] == "set ac off"
+    assert (lines[-1]["ok"], lines[-1]["error"]) == (False, "station unreachable")
+    assert lines[-1]["steps"][0][1] == "wifi: connected"
+
+
+def test_a_bluetooth_reading_takes_every_packet_with_a_payload(monkeypatch):
+    link = bluetooth.BleTransport.__new__(bluetooth.BleTransport)
+    link.controls = {}
+
+    class Protocol:
+        @staticmethod
+        def _ttlv_parse_fields(payload):
+            return [(1, "NUM", payload)]
+
+        @staticmethod
+        def _fields_to_kv(fields, controls=None):
+            return {"fields": [value for _, _, value in fields]}
+
+    link.protocol = Protocol()
+    monkeypatch.setattr(link, "_cipher", lambda: type("C", (), {"decrypt": staticmethod(lambda data: data)})())
+    packets = [{"cmd": 0x0012, "payload": b""}, {"cmd": 0x0014, "payload": b"a" * 16}, {"cmd": 0x0015, "payload": b"b" * 16}]
+    assert link._reading(packets) == {"fields": [b"a" * 16, b"b" * 16]}
+
+
+class Asleep(SilentAfterWrite):
+    """Bluetooth to a sleeping station: logged in, then not a notification."""
+
+    def read_status(self):
+        self.asleep = True
+        self.last_error = "asleep, sending no readings until an output is turned on"
+        return {}
+
+
+def test_a_sleeping_station_says_so(monkeypatch):
+    from pecron_bridge import cli
+    controls, _ = product_tsl(F3000LFP)
+    station = make_station(controls)
+    link = Asleep()
+    station.transports = [("bluetooth", link)]
+    monkeypatch.setattr(station_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(cli, "relocate", lambda config, station: None)
+    with pytest.raises(errors.StationAsleep, match="bluetooth: asleep"):
+        cli.status("/nonexistent", station)
+
+
+class WakesWithTheWrite(SilentAfterWrite):
+    """Bluetooth to a sleeping station that the switch wakes: silent on the
+    session the write went over, a reading on the next."""
+
+    sessions = 0
+
+    def connect(self):
+        self.sessions += 1
+        return True
+
+    def read_status(self):
+        return {"read": True} if self.sessions > 1 else {}
+
+
+def test_a_switch_that_wakes_the_station_confirms_on_a_fresh_bluetooth_session(monkeypatch):
+    controls, _ = product_tsl(F3000LFP)
+    station = make_station(controls)
+    link = WakesWithTheWrite()
+    station.transports = [("bluetooth", link)]
+    monkeypatch.setattr(station_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(station, "reading",
+                        lambda kv, name, read_at=None: {"ac_on": True, "transport": name} if kv else None)
+    result = station.apply(["ac"], True)
+    assert (result["ok"], result["transport"], link.sessions) == (True, "bluetooth", 2)
+
+
+def test_a_bluetooth_read_with_no_first_packet_gives_up_early(monkeypatch):
+    """A sleeping station sends nothing: the wait for the first notification
+    is BLE_READ_FIRST, not the reply's whole limit."""
+    link = bluetooth.BleTransport.__new__(bluetooth.BleTransport)
+    link.indications = []
+    waits = []
+
+    def recv(timeout):
+        waits.append(timeout)
+
+    monkeypatch.setattr(link, "_recv", recv)
+    link._collect(until=(0x0014,), first=bluetooth.BLE_READ_FIRST)
+    assert len(waits) == 1
+    assert waits[0] <= bluetooth.BLE_READ_FIRST
+
+
+def ble_link(marker="ac_switch_hm"):
+    link = bluetooth.BleTransport.__new__(bluetooth.BleTransport)
+    link.marker, link.detail, link.indications = marker, "MTU 256", []
+    return link
+
+
+def test_a_bluetooth_read_with_not_a_notification_finds_the_station_asleep(monkeypatch):
+    link = ble_link()
+
+    def silent(cmd, payload=b"", **kwargs):
+        link.received = (0, 0)
+        return []
+
+    monkeypatch.setattr(link, "_send", silent)
+    assert link.read_status() == {}
+    assert link.asleep is True
+    assert link.last_error.startswith("asleep")
+
+
+def test_a_bluetooth_read_cut_short_is_incomplete_not_asleep(monkeypatch):
+    link = ble_link()
+
+    def partial(cmd, payload=b"", **kwargs):
+        link.received = (1, 40)
+        return [{"cmd": 0x0014, "payload": b"x" * 16}]
+
+    monkeypatch.setattr(link, "_send", partial)
+    monkeypatch.setattr(link, "_reading", lambda packets: {"soc": 50} if packets else {})
+    assert link.read_status() == {"soc": 50}
+    assert link.asleep is False
+    assert link.last_error.startswith("incomplete reading: 1 fields, no ac_switch_hm, packets: 0x0014")
+
+
+def test_an_asleep_station_reaches_the_widget_as_asleep(monkeypatch, capsys):
+    from pecron_bridge import cli
+
+    def asleep(args):
+        raise errors.StationAsleep("station unreachable (bluetooth: asleep)")
+
+    monkeypatch.setattr(cli, "run", asleep)
+    monkeypatch.setattr("sys.argv", ["pecron-bridge", "status"])
+    assert cli.main() == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": False, "error": "station unreachable (bluetooth: asleep)", "asleep": True,
+    }

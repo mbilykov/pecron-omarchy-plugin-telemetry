@@ -16,6 +16,8 @@
 
   "notice.bridgeFailed": "ブリッジのエラー",
   "notice.unreachable": "ステーションに接続できません",
+  "notice.asleep": "ステーションはスリープ中",
+  "notice.asleepText": "出力がオフの間は読み取り値を送りません。AC か DC をオンにすると復帰します。",
   "notice.notSent": "コマンドは送信されませんでした。",
   "notice.notConfirmed": "未確認",
   "notice.notConfirmedText": "%1 を送信しましたが、ステーションから確認がありません。",

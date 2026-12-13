@@ -16,6 +16,8 @@
 
   "notice.bridgeFailed": "Помилка бриджа",
   "notice.unreachable": "Станція недоступна",
+  "notice.asleep": "Станція спить",
+  "notice.asleepText": "З вимкненими виходами вона не надсилає показів. Увімкніть AC або DC, щоб розбудити її.",
   "notice.notSent": "Команду не надіслано.",
   "notice.notConfirmed": "Не підтверджено",
   "notice.notConfirmedText": "Надіслано %1, але станція цього не підтвердила.",

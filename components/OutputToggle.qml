@@ -26,7 +26,7 @@ Rectangle {
   readonly property color warning: theme.warning
   readonly property bool bypass: output === "ac" && station.isOn("ac") && Model.isBypass(telemetry)
   readonly property bool gridFault: bypass && Model.gridFault(telemetry, grid) !== ""
-  readonly property bool active: station.online && station.isOn(output) && !confirming
+  readonly property bool active: station.switchable && station.isOn(output) && !confirming
     && !station.switching(output)
   // Green when live, cyan in bypass, as in OutputRow.
   readonly property color tint: bypass ? theme.passThrough : theme.positive
@@ -35,7 +35,7 @@ Rectangle {
   // The state line: the prompt while confirming, else what the output does.
   readonly property string detail: {
     var S = theme.strings
-    if (!station.online) return S.t("common.unavailable")
+    if (!station.switchable) return S.t("common.unavailable")
     if (confirming) return S.t("output.confirmSeconds", station.confirmText(output), station.confirmSecondsLeft)
     if (station.switching(output)) return S.t("output.switching")
     if (!station.isOn(output)) return S.t("output.off")
@@ -48,7 +48,7 @@ Rectangle {
   }
 
   implicitHeight: Math.max(cardText.implicitHeight, cardSwitch.implicitHeight) + Style.space(24)
-  opacity: station.online ? 1 : 0.5
+  opacity: station.switchable ? 1 : 0.5
   color: confirming ? Qt.rgba(warning.r, warning.g, warning.b, 0.12)
     : active ? Qt.rgba(tint.r, tint.g, tint.b, hot ? 0.16 : 0.09)
     : Qt.rgba(fg.r, fg.g, fg.b, hot ? 0.08 : 0.04)

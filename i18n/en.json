@@ -16,6 +16,8 @@
 
   "notice.bridgeFailed": "Bridge failed",
   "notice.unreachable": "Station unreachable",
+  "notice.asleep": "Station asleep",
+  "notice.asleepText": "With its outputs off it sends no readings. Turn AC or DC on to wake it.",
   "notice.notSent": "The command was not sent.",
   "notice.notConfirmed": "Not confirmed",
   "notice.notConfirmedText": "Sent %1, but the station did not confirm it.",

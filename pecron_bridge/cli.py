@@ -20,7 +20,7 @@ from .config import (
     transport_mode,
 )
 from .discovery import relocate, remember_home
-from .errors import BridgeError, NotConfigured, SetupError, StoreError
+from .errors import BridgeError, NotConfigured, SetupError, StationAsleep, StoreError
 from .history import CHART_SPANS, DEFAULT_CHART_SPAN, read_history, record_history
 from .power_guard import set_power_guard
 from .readings import GRID_SETTINGS, SWITCH_CODES, held_beside_grid
@@ -54,7 +54,10 @@ def status(config_path, station):
     if reading is None:
         reasons = [station.skipped] if station.skipped else []
         reasons += [f"{name}: {t.last_error}" for name, t in station.transports if getattr(t, "last_error", "")]
-        raise BridgeError("station unreachable" + (f" ({'; '.join(reasons)})" if reasons else ""))
+        message = "station unreachable" + (f" ({'; '.join(reasons)})" if reasons else "")
+        if any(getattr(t, "asleep", False) for _, t in station.transports):
+            raise StationAsleep(message)
+        raise BridgeError(message)
     return {
         "ok": True,
         "name": station.name,
@@ -68,21 +71,49 @@ def status(config_path, station):
     }
 
 
-def switch_trace_path():
+# Runs kept in the log: a few hours of polls every 15 s.
+LOG_KEEP = 1000
+
+
+def bridge_log_path():
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-    return os.path.join(state, "pecron", "last-switch.json")
+    return os.path.join(state, "pecron", "bridge.log")
 
 
-def save_switch_trace(args, station):
-    """The steps of the latest `set` and their seconds, to tell afterwards
-    where a slow switch spent its time; overwritten by the next."""
-    trace = {"at": round(time.time()), "set": [*args.outputs, args.state], "steps": station.trace}
+def log_run(args, station, result, error):
+    """One line of JSON in bridge.log for a run that went to the station:
+    when, what, how it ended, and each step with its seconds, to tell
+    afterwards where a slow or failed one spent its time. The oldest go
+    past LOG_KEEP."""
+    what = [args.command]
+    if args.command == "set":
+        what += [*args.outputs, args.state]
+    elif args.command == "settings":
+        what += args.changes
+    result = result or {}
+    entry = {
+        "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "run": " ".join(what),
+        "s": round(time.monotonic() - station.started, 1),
+        "ok": result.get("ok") if error is None else False,
+        "transport": result.get("transport"),
+        "error": error or result.get("error"),
+        "steps": station.trace,
+    }
+    path = bridge_log_path()
     try:
-        os.makedirs(os.path.dirname(switch_trace_path()), exist_ok=True)
-        with open(switch_trace_path(), "w", encoding="utf-8") as handle:
-            json.dump(trace, handle)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a+", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            handle.seek(0)
+            lines = handle.readlines()
+        if len(lines) > LOG_KEEP * 1.2:
+            staging = f"{path}.{os.getpid()}.tmp"
+            with open(staging, "w", encoding="utf-8") as handle:
+                handle.writelines(lines[-LOG_KEEP:])
+            os.replace(staging, path)
     except OSError:
-        pass  # Not worth failing a switch over.
+        pass  # Not worth failing a run over.
 
 
 def run(args):
@@ -114,16 +145,20 @@ def run(args):
         return Setup(config).run(read_request())
     station = Station.from_config(config, args.grid)
     with session_lock():
-        if args.command == "set":
-            station.note("session lock taken")
-            try:
+        station.note("session lock taken")
+        result, error = None, None
+        try:
+            if args.command == "set":
                 result = station.apply(args.outputs, args.state == "on")
-            finally:
-                save_switch_trace(args, station)
-        elif args.command == "settings":
-            result = station.settings(args.changes)
-        else:
-            result = status(config, station)
+            elif args.command == "settings":
+                result = station.settings(args.changes)
+            else:
+                result = status(config, station)
+        except Exception as raised:
+            error = str(raised) or type(raised).__name__
+            raise
+        finally:
+            log_run(args, station, result, error)
         # Under the lock, so two runs never count the same reading.
         if result.get("soc") is not None:
             now = time.time()
@@ -179,6 +214,8 @@ def main():
         result = {"ok": False, "error": str(error), "setup": error.kind}
     except StoreError as error:
         result = {"ok": False, "error": str(error), "store": error.kind}
+    except StationAsleep as error:
+        result = {"ok": False, "error": str(error), "asleep": True}
     except BridgeError as error:
         result = {"ok": False, "error": str(error)}
     except Exception as error:  # noqa: BLE001 - the widget has only this one channel for errors

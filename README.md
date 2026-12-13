@@ -222,7 +222,10 @@ bar per day, in and out; point at one for its totals. The station keeps
 no history, so the bridge keeps its own on every reading, in
 `~/.local/state/pecron/history.json`: every reading of the last hour, a
 point a minute for the last day, and energy and time on battery for the last
-7 days and in all. Energy comes from the
+7 days and in all. Each run that goes to the station adds a line to
+`~/.local/state/pecron/bridge.log`, the last 1000 kept: what it did, how it
+ended and each step with its seconds, such as which link answered, to tell
+where a slow or failed one spent its time. Energy comes from the
 station's all-time counters; time on battery counts while the pack gives
 power, not its own slow drain. STATION SETTINGS has the station's own settings,
 such as ECO, buzzer, screen and key brightness, AC charging speed and when it
@@ -285,6 +288,7 @@ the plugin folder.
 | `auth_key is not in the secret store` | The key was deleted from the keyring | Disconnect the station from the cog and connect it again |
 | `no Secret Service keyring` / `not available` | The saved store can't be reached | Start gnome-keyring, or install the one named in `secret_store` |
 | `missing Python module` | Dependency not installed | Install the packages from step 1 |
+| `bluetooth: asleep, sending no readings until an output is turned on` (`"asleep": true`) | With AC and DC off and no session for a minute or so, the station sleeps: it takes a Bluetooth login and commands, but sends no readings. Seen on an F3000LFP | The panel says Station asleep and keeps the outputs usable: turn AC or DC on there (`./pecron-bridge set ac on`) or at the station to wake it |
 | `cloud: station offline` | The cloud has not heard from the station either | The station is off or has lost its Wi-Fi |
 | `cloud: daily cloud request limit reached` | The account's requests for the day are spent | The cloud is tried again after an hour; use Wi-Fi or Bluetooth meanwhile |
 | `cloud: cloud sign-in failed` | The saved password no longer works | Turn Use the Pecron cloud off and on under the cog, and sign in again |

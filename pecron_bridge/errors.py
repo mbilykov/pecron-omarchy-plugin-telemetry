@@ -28,6 +28,13 @@ class StoreError(BridgeError):
         self.kind = kind
 
 
+class StationAsleep(BridgeError):
+    """No reading, but the station answered over Bluetooth and sent nothing:
+    with its outputs off and nobody talking to it for a minute or so, it
+    sleeps until an output is turned on, though writes still reach it.
+    Reaches the widget as "asleep": true."""
+
+
 class WriteRefused(BridgeError):
     """The station answered a write with a failure result."""
 

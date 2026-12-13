@@ -112,6 +112,7 @@ class Station:
         self.skipped = ""
         if "wifi" in wanted and device.get("lan_ip") and not on_station_network(device["lan_ip"]):
             self.skipped = "wifi: not on the station's network"
+            self.note("wifi left out: not on the station's network")
         elif "wifi" in wanted and device.get("lan_ip"):
             self.transports.append(("wifi", LocalTransport(
                 device["lan_ip"],
@@ -157,21 +158,26 @@ class Station:
                     time.sleep(BLE_RETRY_DELAY if name == "bluetooth" else RETRY_DELAY)
                 attempt += 1
                 if not transport.connect():
+                    self.note(f"{name}: not connected: {getattr(transport, 'last_error', '') or '?'}")
                     continue
+                detail = getattr(transport, "detail", "")
+                self.note(f"{name}: connected" + (f" ({detail})" if detail else ""))
                 try:
                     kv = transport.read_status()
                 finally:
                     transport.disconnect()
                 reading = self.reading(kv, name, getattr(transport, "read_at", None))
                 if reading is not None:
+                    self.note(f"{name}: reading, {len(kv)} fields")
                     return reading
                 # Connected, yet nothing usable: say so, or the error
                 # leaves this link out as if it had not been tried.
                 if not getattr(transport, "last_error", ""):
                     transport.last_error = "connected, but the reading was incomplete"
+                self.note(f"{name}: no reading: {transport.last_error}")
                 # A poll gives such a Bluetooth session a second try; a
                 # single read, as when confirming a switch, does not.
-                if name == "bluetooth" and attempts > 1 and attempt == tries == 1:
+                if name == "bluetooth" and attempts > 1 and attempt == tries == 1 and not getattr(transport, "asleep", False):
                     tries = 2
         return None
 
@@ -230,6 +236,7 @@ class Station:
                 if attempt:
                     time.sleep(RETRY_DELAY)
                 if not transport.connect():
+                    self.note(f"{name}: not connected for the write: {getattr(transport, 'last_error', '') or '?'}")
                     continue
                 connected = True
                 held = False
@@ -340,7 +347,9 @@ class Station:
                     time.sleep(SESSION_CONFIRM_DELAY.get(name, 1.0))
                     kv = held.read_status()
                     if not kv and reading is None:
-                        # Silent since the write: try the other transports.
+                        # Silent since the write: Wi-Fi gone with the router,
+                        # so the other transports; or a station waking up
+                        # over Bluetooth, so fresh sessions on it.
                         self.note(f"{name} silent after the write")
                         silent = name
                         break
@@ -351,6 +360,8 @@ class Station:
                 held.disconnect()
             if silent is None:
                 return self.unconfirmed(changes, missing, what, reading)
+            if silent == "bluetooth":
+                silent = None
         if silent is not None and not any(other != silent for other, _ in self.transports):
             return self.unconfirmed(changes, missing, what, reading)
         for attempt in range(CONFIRM_ATTEMPTS):
@@ -366,7 +377,7 @@ class Station:
 
     def note(self, step):
         """A step of the latest write, with the seconds since the Station
-        was made, for `pecron-bridge set` to keep; see SWITCH_TRACE."""
+        was made, for the bridge's log; see cli.log_run."""
         self.trace.append([round(time.monotonic() - self.started, 1), step])
 
     def unconfirmed(self, changes, missing, what, reading):

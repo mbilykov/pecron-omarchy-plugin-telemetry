@@ -382,3 +382,23 @@ test("other temperatures, those the model sends", () => {
   assert.deepEqual(Model.temperatureRows(S, {}, "C"), [])
   assert.deepEqual(Model.temperatureRows(S, null, "C"), [])
 })
+
+test("a sleeping station's reasons, a line per connection", () => {
+  const error = "station unreachable (wifi: not on the station's network; "
+    + "bluetooth: asleep, sending no readings until an output is turned on; cloud: cloud unreachable)"
+  // Shown in the tooltip, not as an error banner: the asleep banner says it.
+  assert.equal(Model.isUnreachable(error), true)
+  assert.equal(Model.unreachableReasons(S, error), [
+    "Wi-Fi: not on the station's network",
+    "Bluetooth: asleep, sending no readings until an output is turned on",
+    "Cloud: unreachable",
+  ].join("\n"))
+})
+
+test("the asleep banner is in every catalog", () => {
+  for (const code of LANGUAGES) {
+    const strings = catalog(code)
+    assert.ok(strings["notice.asleep"], code)
+    assert.ok(strings["notice.asleepText"], code)
+  }
+})

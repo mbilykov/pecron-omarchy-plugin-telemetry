@@ -30,6 +30,10 @@ BLE_QUIET = 1.5
 # reading waits for its marker instead, see read_status.
 BLE_TAIL = 0.5
 BLE_REPLY_LIMIT = 12.0
+# A reading's first notification comes 1.5-1.8 s after the request on an
+# F3000LFP. With none in this long the station sleeps (see read_status), and
+# waiting out BLE_REPLY_LIMIT only holds up the poll or the switch.
+BLE_READ_FIRST = 5.0
 # How long to listen for the station's advertisement when its address is
 # not cached by BlueZ yet.
 BLE_SCAN_SECONDS = 10
@@ -58,6 +62,8 @@ class BleTransport:
         self.auth_key = base64.b64decode(auth_key_b64)
         self.controls = controls
         self.marker = marker
+        # How the last connect went, for the log: the MTU exchange.
+        self.detail = ""
         self.sock = None
         self.mtu = 23
         self.iv = None
@@ -104,12 +110,14 @@ class BleTransport:
             raise OSError(f"{len(value)} bytes do not fit the ATT MTU of {self.mtu}")
         self._request(struct.pack("<BH", 0x12, handle) + value, 0x13)
 
-    def _collect(self, quiet=BLE_QUIET, until=(), complete=None):
+    def _collect(self, quiet=BLE_QUIET, until=(), complete=None, first=BLE_REPLY_LIMIT):
         """The packets of one reply. until names the reply's packet commands:
         the wait lasts until one is in, up to BLE_REPLY_LIMIT, as a station
         just switched on answers slowly; then a short silence ends it.
-        complete, given the packets so far, says instead when they are in."""
+        complete, given the packets so far, says instead when they are in.
+        first: how long to wait for the first notification at all."""
         end = time.time() + BLE_REPLY_LIMIT
+        first_by = time.time() + first
         while time.time() < end:
             packets = self._packets(b"".join(self.indications))
             if complete is not None:
@@ -117,11 +125,15 @@ class BleTransport:
             else:
                 arrived = until and any(p.get("cmd") in until for p in packets)
             wait = BLE_TAIL if arrived else end - time.time() if until else quiet
+            if not self.indications:
+                wait = min(wait, first_by - time.time())
             got = self._recv(min(wait, end - time.time()))
             if got is None:
                 break
             self._unsolicited(got)
         data = b"".join(self.indications)
+        # What came at all, for an error about a reply that did not parse.
+        self.received = (len(self.indications), len(data))
         self.indications = []
         return self._packets(data)
 
@@ -140,10 +152,10 @@ class BleTransport:
                 i += 1
         return found
 
-    def _send(self, cmd, payload=b"", quiet=BLE_QUIET, until=(), complete=None):
+    def _send(self, cmd, payload=b"", quiet=BLE_QUIET, until=(), complete=None, first=BLE_REPLY_LIMIT):
         self.packet_id = self.packet_id % 65535 + 1
         self._write(BLE_WRITE_HANDLE, self.protocol._ttlv_build_packet(cmd, payload, self.packet_id))
-        return self._collect(quiet, until, complete)
+        return self._collect(quiet, until, complete, first)
 
     def _cipher(self):
         return AES_CBC(self.auth_key, self.iv)
@@ -162,11 +174,13 @@ class BleTransport:
             try:
                 got = self._request(struct.pack("<BH", 0x02, BLE_MTU), 0x03)
                 self.mtu = min(BLE_MTU, struct.unpack("<H", got[1:3])[0])
-            except AttributeRefused:
+                self.detail = f"MTU {self.mtu}"
+            except AttributeRefused as refused:
                 # BlueZ keeps the link up for a while after a session, and
                 # the MTU is exchanged once per link: the station refuses a
                 # second exchange, and the one before still holds.
                 self.mtu = BLE_MTU
+                self.detail = f"MTU exchange refused ({refused}), {BLE_MTU} assumed"
             self._write(BLE_CCCD_HANDLE, b"\x02\x00")
 
             iv = None
@@ -191,11 +205,11 @@ class BleTransport:
         return False
 
     def _reading(self, packets):
-        """The kv of a reading's 0x0014 packets."""
+        """The kv of a reading's packets: of every one with a payload, not
+        only 0x0014, as a station with its AC output off has been seen to
+        send its reading otherwise."""
         fields = []
         for packet in packets:
-            if packet.get("cmd") != 0x0014:
-                continue
             payload = packet.get("payload", b"")
             if len(payload) < 16:
                 continue
@@ -211,20 +225,30 @@ class BleTransport:
         with Wi-Fi gone, as when the router went off with AC, the station
         sends the packets of a reading further apart."""
         self.last_error = ""
+        self.asleep = False
         complete = None
         if self.marker:
             def complete(packets):
                 return self.marker in self._reading(packets)
         try:
-            replies = self._send(0x0011, until=(0x0014,), complete=complete)
+            replies = self._send(0x0011, until=(0x0014,), complete=complete, first=BLE_READ_FIRST)
         except OSError as error:
             self.last_error = f"no reading: {getattr(error, 'strerror', None) or error}"
             return {}
         kv = self._reading(replies)
+        if not kv and getattr(self, "received", (0, 0))[0] == 0:
+            # Logged in, then not a notification: the station sleeps. Seen
+            # on an F3000LFP with AC and DC off and 90 s with no session;
+            # writes still reach it, and turning an output on wakes it.
+            self.asleep = True
+            self.last_error = "asleep, sending no readings until an output is turned on"
+            return kv
         if self.marker and self.marker not in kv:
-            # Which part came, to tell a slow station from a short reply.
-            count = sum(1 for p in replies if p.get("cmd") == 0x0014)
-            self.last_error = f"incomplete reading: {count} packets, {len(kv)} fields, no {self.marker}"
+            # Which packets came, to tell a slow station from a short reply.
+            cmds = ", ".join(f"0x{p.get('cmd', 0):04x}" for p in replies) or "none"
+            count, size = getattr(self, "received", (0, 0))
+            self.last_error = (f"incomplete reading: {len(kv)} fields, no {self.marker}, packets: {cmds}, "
+                               f"{count} notifications of {size} bytes, {self.detail}")
         return kv
 
     def send_control(self, control_id, on, ctrl_type="BOOL", verify=False):

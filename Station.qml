@@ -72,6 +72,11 @@ Item {
   property int confirmSecondsLeft: 0
 
   readonly property bool online: updatedAt > 0 && failures < offlineAfterFailures && storeIssue === ""
+  // The last poll found the station asleep over Bluetooth: no readings
+  // until an output is turned on, though a switch still reaches it.
+  property bool asleep: false
+  // The outputs can be switched: online, or asleep, to wake it.
+  readonly property bool switchable: online || (asleep && storeIssue === "")
   // The outputs the station has a switch for, as the bridge reports them.
   readonly property var outputs: Array.isArray(telemetry.outputs) ? telemetry.outputs : ["ac", "dc"]
 
@@ -139,6 +144,7 @@ Item {
       return
     }
     var result = applyResult(raw)
+    station.asleep = !result.ok && result.asleep === true
     if (result.ok) {
       station.errorText = ""
     } else {
@@ -150,6 +156,9 @@ Item {
 
   function handleAction(raw) {
     var result = applyResult(raw)
+    // Switched and confirmed, or at least sent: it is awake now, or the
+    // next poll says it still sleeps.
+    if (result.ok || result.sent) station.asleep = false
     station.errorText = result.ok ? "" : (result.error || station.strings.t("notice.bridgeFailed"))
     station.pendingOutput = ""
     station.switchFinished(result.ok === true, result.sent === true)
@@ -364,7 +373,7 @@ Item {
   }
 
   function requestToggle(output) {
-    if (!station.online || station.pendingOutput !== "") return
+    if (!station.switchable || station.pendingOutput !== "") return
     var turnOn = !station.isOn(output)
     // Cutting a live load is the one click worth a second thought.
     if (!turnOn && station.needsConfirm(output) && station.confirmOutput !== output) {
@@ -386,7 +395,7 @@ Item {
   // station is busy; else switchFinished follows.
   function switchOffAll() {
     var on = station.outputsOn()
-    if (!station.online || station.pendingOutput !== "" || on.length === 0) return false
+    if (!station.switchable || station.pendingOutput !== "" || on.length === 0) return false
     cancelConfirm()
     station.errorText = ""
     station.pendingOutput = "all"
