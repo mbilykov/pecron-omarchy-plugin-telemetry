@@ -72,7 +72,7 @@ Column {
           height: day.modelData.drain > 0 ? Math.max(1, Math.round(day.modelData.drainShare * (plot.height - 2))) : 0
           anchors.bottom: parent.bottom
           color: bars.outColor
-          opacity: day.active ? 0.4 : 0.25
+          opacity: day.active ? 0.6 : 0.45
         }
 
         Rectangle {
